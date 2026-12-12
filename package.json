@@ -22,7 +22,7 @@
     "@typescript-eslint/parser": "^8.74.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "@eslint/js": "^10.0.1",
     "openapi-typescript": "^7.5.0",
     "prettier": "^3.10.2",

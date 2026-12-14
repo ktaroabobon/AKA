@@ -18,7 +18,7 @@
     "@hono/node-server": "^2.1.11",
     "@hono/zod-validator": "^0.9.1",
     "dotenv": "^17.4.2",
-    "hono": "^4.13.23",
+    "hono": "^5.0.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },

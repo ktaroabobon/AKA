@@ -14,6 +14,10 @@ updates:
       - "dependencies"
     commit-message:
       prefix: "chore(deps)"
+    # 型定義は実行環境の Node 22 に合わせる。Node を上げるときに手で一緒に上げる (#88)
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     # 細かい update が PR スパムにならないように関連 deps をまとめる
     groups:
       typescript-eslint:

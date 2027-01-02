@@ -101,7 +101,10 @@ function makeRequest(body: unknown) {
 describe("POST /chat/genai", () => {
   it("orchestrates mask → getRecent → genai → mask → append and returns masked reply", async () => {
     const moderation = makeMask();
-    const sessionService = makeSession();
+    const history: ConversationMessage[] = [];
+    const sessionService = makeSession({
+      getRecent: vi.fn(async () => history),
+    });
     const genaiService = makeGenai({
       generate: vi.fn(async () => "あかはねー、元気だよ！"),
     });
@@ -146,9 +149,11 @@ describe("POST /chat/genai", () => {
     const appendCall = (sessionService.append as ReturnType<typeof vi.fn>).mock
       .calls[0];
     expect(appendCall[0]).toBe("user:U1");
-    expect(appendCall[1]).toBe("[masked]こんにちは");
-    expect(appendCall[2]).toBe("[masked]あかはねー、元気だよ！");
-    expect(appendCall[3]).toBeInstanceOf(Date);
+    // 読み直さずに済むよう、getRecent で読んだ履歴をそのまま渡す
+    expect(appendCall[1]).toBe(history);
+    expect(appendCall[2]).toBe("[masked]こんにちは");
+    expect(appendCall[3]).toBe("[masked]あかはねー、元気だよ！");
+    expect(appendCall[4]).toBeInstanceOf(Date);
   });
 
   it("returns a SAFETY fallback message and does not append when Gemini blocks the response", async () => {
@@ -369,7 +374,7 @@ describe("POST /chat/genai", () => {
       // 組み立てた発話が user の 1 行として履歴に入る
       const appendCall = (sessionService.append as ReturnType<typeof vi.fn>)
         .mock.calls[0];
-      expect(appendCall[1]).toBe(userText);
+      expect(appendCall[2]).toBe(userText);
     });
 
     it("labels a quoted bot message as 紅の発言", async () => {
@@ -520,7 +525,7 @@ describe("POST /chat/genai", () => {
       });
       const appendCall = (sessionService.append as ReturnType<typeof vi.fn>)
         .mock.calls[0];
-      expect(appendCall[1]).toBe(userText);
+      expect(appendCall[2]).toBe(userText);
       expect(JSON.stringify(appendCall)).not.toContain(IMAGE.data);
     });
 

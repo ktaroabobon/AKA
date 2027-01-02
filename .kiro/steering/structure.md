@@ -16,7 +16,7 @@
 
 主要モジュール:
 
-- `main.ts` — GAS エントリ。`doPost` を export し、`build.ts` がグローバル関数として再公開
+- `main.ts` — GAS エントリ。`doPost` と、ai を起こしたままにする `keepAiAwake` を export し、`build.ts` がグローバル関数として再公開
 - `lineMessageApi.ts` — LINE Webhook 受信 / メンション判定 / 返信送信
 - `controller.ts` — 受信メッセージから応答テキストを生成するルーティング
 - `aka.ts` — テンプレ応答 (挨拶 / 自己紹介 / ランダム)

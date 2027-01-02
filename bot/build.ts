@@ -19,7 +19,7 @@ const APPSSCRIPT_JSON = join(PROJECT_DIR, "appsscript.json");
  *
  * 追加したい関数は src/main.ts で `export` してから、ここに名前を足す。
  */
-const GLOBAL_ENTRY_FUNCTIONS = ["doPost"] as const;
+const GLOBAL_ENTRY_FUNCTIONS = ["doPost", "keepAiAwake"] as const;
 
 async function emptyDir(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true });

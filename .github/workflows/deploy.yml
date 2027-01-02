@@ -116,6 +116,7 @@ jobs:
             --region ${{ env.GCP_REGION }} \
             --service-account ${{ env.RUNTIME_SA }} \
             --allow-unauthenticated \
+            --cpu-boost \
             --set-env-vars "^|^NODE_ENV=production|GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }}|AI_AUTH_TOKEN=${AI_AUTH_TOKEN}"
 
       - name: Smoke test (/health)

@@ -177,7 +177,7 @@ describe("SessionService.append", () => {
     const service = createSessionService(firestore);
 
     const now = new Date("2026-05-23T12:00:00Z");
-    await service.append(SESSION_KEY, "こんにちは", "やっほー", now);
+    await service.append(SESSION_KEY, [], "こんにちは", "やっほー", now);
 
     expect(set).toHaveBeenCalledTimes(1);
     const [payload, options] = set.mock.calls[0] ?? [];
@@ -212,17 +212,13 @@ describe("SessionService.append", () => {
       );
     }
 
-    const { firestore, set } = makeFakeFirestore({
-      initial: {
-        messages: existing,
-        lastTurnAt: oldTs,
-        expiresAt: Timestamp.fromMillis(oldTs.toMillis() + DAY_MS),
-      },
-    });
+    const { firestore, get, set } = makeFakeFirestore({});
     const service = createSessionService(firestore);
 
-    await service.append(SESSION_KEY, "new-user", "new-model", now);
+    await service.append(SESSION_KEY, existing, "new-user", "new-model", now);
 
+    // 返信を待たせないよう、渡された履歴を使い読み直さない
+    expect(get).not.toHaveBeenCalled();
     expect(set).toHaveBeenCalledTimes(1);
     const [payload] = set.mock.calls[0] ?? [];
     const written = payload as StoredDocument;
@@ -252,21 +248,10 @@ describe("SessionService.append", () => {
 
     const now = new Date("2026-05-23T12:00:00Z");
     await expect(
-      service.append(SESSION_KEY, "hi", "hello", now),
+      service.append(SESSION_KEY, [], "hi", "hello", now),
     ).rejects.toBeInstanceOf(SessionStoreError);
     await expect(
-      service.append(SESSION_KEY, "hi", "hello", now),
+      service.append(SESSION_KEY, [], "hi", "hello", now),
     ).rejects.toMatchObject({ cause });
-  });
-
-  it("append 時の Firestore get が失敗したら SessionStoreError を投げる (Req 8.3)", async () => {
-    const cause = new Error("read failure");
-    const { firestore } = makeFakeFirestore({ getError: cause });
-    const service = createSessionService(firestore);
-
-    const now = new Date("2026-05-23T12:00:00Z");
-    await expect(
-      service.append(SESSION_KEY, "hi", "hello", now),
-    ).rejects.toBeInstanceOf(SessionStoreError);
   });
 });

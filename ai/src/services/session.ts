@@ -5,8 +5,9 @@
  * - ドキュメント形: `{ messages: Message[], lastTurnAt: Timestamp, expiresAt: Timestamp }`
  * - Message = `{ role: "user" | "model", text: string, ts: Timestamp }`
  * - `getRecent`: ドキュメント取得 → ウィンドウフィルタ → 末尾 20 件を返す (空配列もあり得る)
- * - `append`: 既存 messages に user / model の 2 件を末尾追加し、20 件に trim、
- *   `lastTurnAt = now`、`expiresAt = now + 24h` を `set({ merge: false })` で書く
+ * - `append`: `getRecent` で読んだ履歴に user / model の 2 件を末尾追加し、20 件に trim、
+ *   `lastTurnAt = now`、`expiresAt = now + 24h` を `set({ merge: false })` で書く。
+ *   保存は返信を待たせるので、ここでは読み直さない
  * - Firestore I/O 失敗は `SessionStoreError` に包んで投げる (Req 8.3)
  *
  * `getFirestore()` を直接呼ばず、`createSessionService(firestore)` で DI 可能にしている
@@ -42,6 +43,7 @@ export interface SessionService {
   getRecent(sessionKey: string, now: Date): Promise<ConversationMessage[]>;
   append(
     sessionKey: string,
+    history: readonly ConversationMessage[],
     userText: string,
     modelText: string,
     now: Date,
@@ -84,28 +86,10 @@ export function createSessionService(firestore: Firestore): SessionService {
       return messages.slice(messages.length - MAX_TURNS);
     },
 
-    async append(sessionKey, userText, modelText, now) {
-      const docRef = firestore.collection(COLLECTION).doc(sessionKey);
-
-      let existing: ConversationMessage[] = [];
-      try {
-        const snapshot = await docRef.get();
-        if (snapshot.exists) {
-          const data = snapshot.data() as SessionDocument | undefined;
-          if (data?.messages) {
-            existing = data.messages;
-          }
-        }
-      } catch (cause) {
-        throw new SessionStoreError(
-          `Failed to read conversation/${sessionKey}`,
-          { cause },
-        );
-      }
-
+    async append(sessionKey, history, userText, modelText, now) {
       const ts = Timestamp.fromDate(now);
       const appended: ConversationMessage[] = [
-        ...existing,
+        ...history,
         { role: "user", text: userText, ts },
         { role: "model", text: modelText, ts },
       ];
@@ -124,7 +108,10 @@ export function createSessionService(firestore: Firestore): SessionService {
       };
 
       try {
-        await docRef.set(next, { merge: false });
+        await firestore
+          .collection(COLLECTION)
+          .doc(sessionKey)
+          .set(next, { merge: false });
       } catch (cause) {
         throw new SessionStoreError(
           `Failed to write conversation/${sessionKey}`,

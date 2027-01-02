@@ -203,6 +203,7 @@ export function createChatRoute({
         // Step 5: 履歴追記 (Req 2.5, 4.4, 5.4 — マスク後のみを保存)
         await sessionService.append(
           sessionKey,
+          history,
           userText,
           maskedReply.masked,
           now,

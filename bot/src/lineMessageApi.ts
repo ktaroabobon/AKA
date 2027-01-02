@@ -113,6 +113,7 @@ export function doPost(
   e: GoogleAppsScript.Events.DoPost,
   options: DoPostOptions = {},
 ): number | string | null {
+  const startedAt = Date.now();
   const body = JSON.parse(e.postData.contents) as LineWebhookBody;
   const event = body.events[0];
   if (!event) return null;
@@ -127,6 +128,8 @@ export function doPost(
     quotedMessageId: textMessage?.quotedMessageId,
   });
 
+  const generatedAt = Date.now();
+
   let result: number | string | null = null;
   let sentMessageId: string | null = null;
   if (reply !== null && event.replyToken) {
@@ -136,6 +139,10 @@ export function doPost(
       const response = postReply(buildReplyPayload(event.replyToken, reply));
       sentMessageId = parseSentMessageId(response);
       result = response.getResponseCode();
+      // どこで時間がかかっているかを GAS の実行ログで見られるようにする (webhook は発言から GAS が動くまで)
+      console.log(
+        `doPost: replied (webhook=${startedAt - event.timestamp}ms generate=${generatedAt - startedAt}ms send=${Date.now() - generatedAt}ms)`,
+      );
     }
   }
 

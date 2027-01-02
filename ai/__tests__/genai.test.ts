@@ -425,6 +425,55 @@ describe("GenaiService.generate", () => {
     expect(create.mock.calls.map(([arg]) => arg.model)).toEqual(["model-b"]);
   });
 
+  it("返事が来ないモデルは 8 秒で打ち切り、次のモデルで応答する。上限とは覚えない", async () => {
+    vi.useFakeTimers();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((ms) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      });
+    try {
+      const { create } = await getMocks();
+      create.mockImplementation((({
+        model,
+        config,
+      }: {
+        model: string;
+        config: { abortSignal?: AbortSignal };
+      }) => ({
+        sendMessage: () =>
+          model === "slow-model"
+            ? new Promise((_, reject) => {
+                // 実物の SDK と同じく code: 20 の DOMException で失敗する
+                config.abortSignal?.addEventListener("abort", () =>
+                  reject(new DOMException("aborted", "AbortError")),
+                );
+              })
+            : Promise.resolve({
+                candidates: [{ finishReason: "STOP" }],
+                text: "次のモデルの返事",
+              }),
+      })) as never);
+      const limitStore = makeLimitStore();
+      const service = makeService(
+        ["slow-model", "next-model"],
+        undefined,
+        limitStore,
+      );
+
+      const reply = service.generate(makeInput());
+      await vi.advanceTimersByTimeAsync(8000);
+
+      await expect(reply).resolves.toBe("次のモデルの返事");
+      expect(limitStore.save).not.toHaveBeenCalled();
+    } finally {
+      timeout.mockRestore();
+      vi.useRealTimers();
+    }
+  }, 1000);
+
   it("429 のモデルを覚えて次のモデルで応答する。503 は覚えない", async () => {
     const { sendMessage } = await getMocks();
     sendMessage

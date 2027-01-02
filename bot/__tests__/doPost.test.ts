@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./setup.js";
-import { setProperty, TestConstants } from "./setup.js";
+import { getProperties, setProperty, TestConstants } from "./setup.js";
 import { randomMessageList } from "../src/constants.js";
 import { doPost } from "../src/lineMessageApi.js";
 import type { LineEvent } from "../src/types/line.js";
@@ -376,5 +376,40 @@ describe("doPost: quoted image (#76)", () => {
 
     expect(fetchMock.mock.calls.some(([u]) => u === CONTENT_URL)).toBe(false);
     expect(callsTo(CHAT_URL)[0]).not.toHaveProperty("quotedImage");
+  });
+});
+
+describe("doPost: 応答時間", () => {
+  it("設定をまとめて 1 回だけ読む", () => {
+    routeFetch({
+      [CHAT_URL]: () => fakeResponse(200, { reply: "やっほー" }),
+      [LINE_REPLY_URL]: () =>
+        fakeResponse(200, { sentMessages: [{ id: "msg-out" }] }),
+    });
+
+    post(groupTextEvent("@あか やあ", true));
+
+    expect(callsTo(LINE_REPLY_URL)).toHaveLength(1);
+    expect(getProperties).toHaveBeenCalledTimes(1);
+  });
+
+  it("返信までの時間の内訳を、発言の本文を出さずにログに残す", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    routeFetch({
+      [CHAT_URL]: () => fakeResponse(200, { reply: "やっほー" }),
+      [LINE_REPLY_URL]: () =>
+        fakeResponse(200, { sentMessages: [{ id: "msg-out" }] }),
+    });
+
+    post({
+      ...groupTextEvent("@あか やあ", true),
+      timestamp: Date.now() - 500,
+    });
+
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]?.[0]).toMatch(
+      /^doPost: replied \(webhook=\d+ms generate=\d+ms send=\d+ms\)$/,
+    );
+    log.mockRestore();
   });
 });

@@ -7,7 +7,7 @@
  *   DANGEROUS_CONTENT) を `BLOCK_MEDIUM_AND_ABOVE` で固定し、HARASSMENT だけ
  *   `BLOCK_ONLY_HIGH` にする (Req 4.2)
  * - `config/models.ts` の一覧を優先順に使う。上限に達したと分かっているモデルは
- *   試さずに飛ばし (`services/modelLimits.ts`)、429/404/5xx/ネットワーク系の失敗時だけ
+ *   試さずに飛ばし (`services/modelLimits.ts`)、429/404/5xx/ネットワーク系の失敗と、8 秒返事が無いときだけ
  *   次のモデルへ進む。
  * - SAFETY ブロック (`finishReason === SAFETY`)・空 candidates・空 text は
  *   `GenaiSafetyBlockedError` を投げる。route 層が捕捉して履歴に保存せず、
@@ -95,7 +95,8 @@ function getErrorStatusCode(cause: unknown): number | undefined {
   if (cause === null || typeof cause !== "object") return undefined;
   const record = cause as Record<string, unknown>;
   if (typeof record.status === "number") return record.status;
-  if (typeof record.code === "number") return record.code;
+  // 打ち切り (AbortError) の code は 20 で、HTTP の状態ではない
+  if (typeof record.code === "number" && record.code >= 400) return record.code;
   const response = record.response;
   if (response !== null && typeof response === "object") {
     const responseRecord = response as Record<string, unknown>;
@@ -168,6 +169,12 @@ function getModelCandidates(
  */
 const MAX_TRANSIENT_FAILURES = 2;
 
+/**
+ * 1 つのモデルの返事を待つ上限。先頭の 3.5 Flash Lite は実測で最大 5.8 秒なので、
+ * これを超えたら混雑とみなして次のモデルへ進む (3.6 Flash は 72 秒かかったことがある)。
+ */
+const ATTEMPT_TIMEOUT_MS = 8_000;
+
 function isRetryableUpstreamFailure(statusCode: number | undefined): boolean {
   if (statusCode === undefined) return true;
   return [404, 429, 500, 502, 503, 504].includes(statusCode);
@@ -188,6 +195,7 @@ async function generateWithModel(input: {
     config: {
       systemInstruction: akaSystemInstruction,
       safetySettings: SAFETY_SETTINGS,
+      abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
     },
     history: input.history.map(toContent),
   });

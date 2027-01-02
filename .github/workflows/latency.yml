@@ -1,0 +1,55 @@
+name: Show LINE latency
+
+# あかの返事にかかった時間を、Cloud Run のログから読んで表にする (読み取りだけ)。
+# 実行結果は誰でも見られるので、所要時間・決まったログ名だけを出す。
+# いつ話したかが分からないよう、時刻は最初の記録からの差にする。
+# LINE の ID・エラーの詳細など、ほかの項目は出さない。
+# 読めるのは、あかのサーバーのログだけに絞った view `aka-ai` (docs/deploy-setup.md の 8 章)。
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "何時間前までさかのぼるか"
+        required: false
+        type: number
+        default: 1
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  latency:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Show latency
+        env:
+          HOURS: ${{ inputs.hours }}
+        run: |
+          set -o pipefail
+          gcloud logging read '
+            resource.type="cloud_run_revision"
+            resource.labels.service_name="aka-ai-api-service"
+            (jsonPayload.path=("/line/webhook" OR "/line/events") OR jsonPayload.msg="line replied" OR jsonPayload.msg=~"^failed to ")
+          ' --project=aka-ai-api --location=global --bucket=_Default --view=aka-ai \
+            --freshness="${HOURS}h" --order=asc --limit=500 --format=json |
+            jq -r '
+              .[0].jsonPayload.time as $start |
+              ["offsetMs", "log", "status", "durationMs", "totalMs", "generateMs", "sendMs"],
+              (.[] | [
+                .jsonPayload.time - $start,
+                (.jsonPayload | if .msg == "request" then .path else .msg end),
+                (.jsonPayload | .status, .durationMs, .totalMs, .generateMs, .sendMs)
+              ]) | map(. // "-") | @tsv
+            ' | column -t -s "$(printf '\t')" | tee -a "$GITHUB_STEP_SUMMARY"

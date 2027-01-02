@@ -11,10 +11,16 @@ describe("ModerationService.mask", () => {
     expect(result.masked).not.toContain("***");
   });
 
-  it("あかが使う結合文字の飾り (ꪔ̤̱ꪔ̤̱) を NFKC で崩さない", () => {
-    const decoration = "\uAA94\u0324\u0331\uAA94\u0324\u0331";
-    expect(mask(`遊ぼうよ〜！${decoration}`).masked).toContain(decoration);
-  });
+  it.each([
+    ["ꪔ̤̱ꪔ̤̱", "\uAA94\u0324\u0331\uAA94\u0324\u0331"],
+    ["ꪔ̤̮", "\uAA94\u0324\u032E"],
+    ["ᙏ̤̫͚", "\u164F\u0324\u032B\u035A"],
+  ])(
+    "あかが使う結合文字の飾り (%s) を NFKC で崩さない",
+    (_label, decoration) => {
+      expect(mask(`遊ぼうよ〜！${decoration}`).masked).toContain(decoration);
+    },
+  );
 
   it("半角の携帯電話番号 / メール / 郵便番号を [REDACTED] に置換する", () => {
     const result = mask(

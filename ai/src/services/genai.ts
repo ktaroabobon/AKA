@@ -4,7 +4,8 @@
  * - `ai.chats.create({ model, config: { systemInstruction, safetySettings }, history })`
  *   でセッションを毎リクエスト生成し、`chat.sendMessage({ message: userText })` で応答取得
  * - `safetySettings` は 4 カテゴリ (HARASSMENT / HATE_SPEECH / SEXUALLY_EXPLICIT /
- *   DANGEROUS_CONTENT) を `BLOCK_MEDIUM_AND_ABOVE` で固定 (Req 4.2)
+ *   DANGEROUS_CONTENT) を `BLOCK_MEDIUM_AND_ABOVE` で固定し、HARASSMENT だけ
+ *   `BLOCK_ONLY_HIGH` にする (Req 4.2)
  * - `GEMINI_MODELS` をカンマ区切りの候補一覧として、429/5xx/ネットワーク系の
  *   一過性失敗時だけ先頭から順番に試す。
  * - SAFETY ブロック (`finishReason === SAFETY`)・空 candidates・空 text は
@@ -63,14 +64,21 @@ export interface GenaiService {
 }
 
 const SAFETY_SETTINGS = [
-  HarmCategory.HARM_CATEGORY_HARASSMENT,
-  HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-  HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-  HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-].map((category) => ({
-  category,
-  threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
-}));
+  {
+    // 相手の話を流して遊びに誘うあかの口調が MEDIUM と誤判定され、普通の会話でも
+    // 返事が空になるため、HARASSMENT だけは HIGH のときに限って止める
+    category: HarmCategory.HARM_CATEGORY_HARASSMENT,
+    threshold: HarmBlockThreshold.BLOCK_ONLY_HIGH,
+  },
+  ...[
+    HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+    HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+    HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+  ].map((category) => ({
+    category,
+    threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
+  })),
+];
 
 function toContent(m: ConversationMessage): Content {
   return { role: m.role, parts: [{ text: m.text }] };

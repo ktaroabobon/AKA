@@ -440,4 +440,24 @@ describe("GenaiService.generate", () => {
     expect(reply).toBe("ok");
     expect(limitStore.save.mock.calls).toEqual([["model-a", expect.any(Date)]]);
   });
+
+  it("混雑などの失敗が 2 回続いたら、残りのモデルを試して待たせずに諦める", async () => {
+    const { sendMessage, create } = await getMocks();
+    sendMessage
+      .mockRejectedValueOnce({ status: 429 })
+      .mockRejectedValue({ status: 503 });
+
+    await expect(
+      makeService(["model-a", "model-b", "model-c", "model-d"]).generate(
+        makeInput(),
+      ),
+    ).rejects.toBeInstanceOf(GenaiServiceError);
+
+    // すぐ返る 429 は数えない
+    expect(create.mock.calls.map(([arg]) => arg.model)).toEqual([
+      "model-a",
+      "model-b",
+      "model-c",
+    ]);
+  });
 });

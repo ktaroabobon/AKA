@@ -154,6 +154,12 @@ function getModelCandidates(
   return [...models].sort((a, b) => resetAt(a) - resetAt(b)).slice(0, 1);
 }
 
+/**
+ * 混雑などの失敗は返るまでが長く、覚えて飛ばすこともできない。一覧が長くても
+ * 順に試して待たせないよう、この回数で諦める。
+ */
+const MAX_TRANSIENT_FAILURES = 2;
+
 function isRetryableUpstreamFailure(statusCode: number | undefined): boolean {
   if (statusCode === undefined) return true;
   return [404, 429, 500, 502, 503, 504].includes(statusCode);
@@ -268,6 +274,7 @@ export function createGenaiService(
       const ai = new GoogleGenAI({ apiKey });
       const candidates = getModelCandidates(models, modelLimits);
       const saves: Promise<void>[] = [];
+      let transientFailures = 0;
 
       try {
         for (const [index, model] of candidates.entries()) {
@@ -294,9 +301,14 @@ export function createGenaiService(
             );
             // 次のモデルを待たせないよう、保存は並行で進める
             if (until) saves.push(modelLimitStore.save(model, until));
+            else transientFailures += 1;
 
             const isLastAttempt = index === candidates.length - 1;
-            if (isLastAttempt || !isRetryableUpstreamFailure(statusCode)) {
+            if (
+              isLastAttempt ||
+              transientFailures >= MAX_TRANSIENT_FAILURES ||
+              !isRetryableUpstreamFailure(statusCode)
+            ) {
               throw err;
             }
           }

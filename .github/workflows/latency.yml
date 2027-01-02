@@ -1,7 +1,8 @@
 name: Show LINE latency
 
 # あかの返事にかかった時間を、Cloud Run のログから読んで表にする (読み取りだけ)。
-# 実行結果は誰でも見られるので、時刻・所要時間・決まったログ名だけを出す。
+# 実行結果は誰でも見られるので、所要時間・決まったログ名だけを出す。
+# いつ話したかが分からないよう、時刻は最初の記録からの差にする。
 # LINE の ID・エラーの詳細など、ほかの項目は出さない。
 # 読めるのは、あかのサーバーのログだけに絞った view `aka-ai` (docs/deploy-setup.md の 8 章)。
 
@@ -40,13 +41,14 @@ jobs:
           gcloud logging read '
             resource.type="cloud_run_revision"
             resource.labels.service_name="aka-ai-api-service"
-            (jsonPayload.path=~"^/line/" OR jsonPayload.msg="line replied" OR jsonPayload.msg=~"^failed to ")
+            (jsonPayload.path=("/line/webhook" OR "/line/events") OR jsonPayload.msg="line replied" OR jsonPayload.msg=~"^failed to ")
           ' --project=aka-ai-api --location=global --bucket=_Default --view=aka-ai \
             --freshness="${HOURS}h" --order=asc --limit=500 --format=json |
             jq -r '
-              ["time", "log", "status", "durationMs", "totalMs", "generateMs", "sendMs"],
+              .[0].jsonPayload.time as $start |
+              ["offsetMs", "log", "status", "durationMs", "totalMs", "generateMs", "sendMs"],
               (.[] | [
-                .timestamp,
+                .jsonPayload.time - $start,
                 (.jsonPayload | if .msg == "request" then .path else .msg end),
                 (.jsonPayload | .status, .durationMs, .totalMs, .generateMs, .sendMs)
               ]) | map(. // "-") | @tsv

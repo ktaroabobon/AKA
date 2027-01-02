@@ -22,6 +22,8 @@ const envSchema = z.object({
     .enum(["development", "production", "test"])
     .default("development"),
   GCP_PROJECT_ID: z.string().min(1),
+  // bot と共有する合言葉。未設定のまま誰でも呼べる状態で起動しないよう必須にする
+  AI_AUTH_TOKEN: z.string().trim().min(32),
   FIRESTORE_DATABASE_ID: z.string().min(1).default("(default)"),
 });
 

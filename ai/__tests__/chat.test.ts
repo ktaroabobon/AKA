@@ -104,7 +104,7 @@ describe("POST /chat/genai", () => {
 
     const res = await app.fetch(
       makeRequest({
-        sessionKey: "U-abc:room-1",
+        sessionKey: "user:U1",
         prompt: "こんにちは",
         encrypted_api_key: "enc-key",
       }),
@@ -124,7 +124,7 @@ describe("POST /chat/genai", () => {
     expect(sessionService.getRecent).toHaveBeenCalledTimes(1);
     const getRecentCall = (sessionService.getRecent as ReturnType<typeof vi.fn>)
       .mock.calls[0];
-    expect(getRecentCall[0]).toBe("U-abc:room-1");
+    expect(getRecentCall[0]).toBe("user:U1");
     expect(getRecentCall[1]).toBeInstanceOf(Date);
 
     // genai は masked 入力 + 空履歴 + encrypted_api_key で呼ばれる
@@ -139,7 +139,7 @@ describe("POST /chat/genai", () => {
     expect(sessionService.append).toHaveBeenCalledTimes(1);
     const appendCall = (sessionService.append as ReturnType<typeof vi.fn>).mock
       .calls[0];
-    expect(appendCall[0]).toBe("U-abc:room-1");
+    expect(appendCall[0]).toBe("user:U1");
     expect(appendCall[1]).toBe("[masked]こんにちは");
     expect(appendCall[2]).toBe("[masked]あかはねー、元気だよ！");
     expect(appendCall[3]).toBeInstanceOf(Date);
@@ -157,7 +157,7 @@ describe("POST /chat/genai", () => {
 
     const res = await app.fetch(
       makeRequest({
-        sessionKey: "U-abc:room-1",
+        sessionKey: "user:U1",
         prompt: "危ない話",
         encrypted_api_key: "enc-key",
       }),
@@ -185,7 +185,7 @@ describe("POST /chat/genai", () => {
 
     const res = await app.fetch(
       makeRequest({
-        sessionKey: "U-abc:room-1",
+        sessionKey: "user:U1",
         prompt: "hi",
         encrypted_api_key: "enc-key",
       }),
@@ -218,6 +218,41 @@ describe("POST /chat/genai", () => {
     expect(sessionService.getRecent).not.toHaveBeenCalled();
   });
 
+  // `/` を含むと Firestore の別の階層の doc を指せてしまう
+  it.each(["group:C1/messages/1", "a/b/c", "..", "__x__", "C1", "group:"])(
+    "returns 400 invalid_request for a sessionKey that is not a LINE source: %s",
+    async (sessionKey) => {
+      const { app, sessionService } = makeApp();
+
+      const res = await app.fetch(
+        makeRequest({
+          sessionKey,
+          prompt: "こんにちは",
+          encrypted_api_key: "enc-key",
+        }),
+      );
+
+      expect(res.status).toBe(400);
+      expect(sessionService.getRecent).not.toHaveBeenCalled();
+    },
+  );
+
+  // マスクの正規表現は長さの 2 乗で遅くなるので、長すぎる入力を通さない
+  it("returns 400 invalid_request without masking when the prompt is too long", async () => {
+    const { app, moderation } = makeApp();
+
+    const res = await app.fetch(
+      makeRequest({
+        sessionKey: "group:C1",
+        prompt: "a".repeat(10001),
+        encrypted_api_key: "enc-key",
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(moderation).not.toHaveBeenCalled();
+  });
+
   it("returns 400 invalid_request when sessionKey is missing", async () => {
     const { app, genaiService, sessionService } = makeApp();
 
@@ -247,7 +282,7 @@ describe("POST /chat/genai", () => {
 
     const res = await app.fetch(
       makeRequest({
-        sessionKey: "U-abc:room-1",
+        sessionKey: "user:U1",
         prompt: "hi",
         encrypted_api_key: "enc-key",
       }),
@@ -271,7 +306,7 @@ describe("POST /chat/genai", () => {
 
     const res = await app.fetch(
       makeRequest({
-        sessionKey: "U-abc:room-1",
+        sessionKey: "user:U1",
         prompt: "hi",
         encrypted_api_key: "enc-key",
       }),

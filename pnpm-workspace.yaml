@@ -6,3 +6,10 @@ allowBuilds:
   "@google/genai": true
   esbuild: true
   protobufjs: true
+
+# 上流の依存の範囲では修正版に届かないものだけを引き上げる (pnpm audit)。
+# 上流が追いついたら消す。
+overrides:
+  "@google/clasp>zod": ^4.6.6
+  "@redocly/openapi-core>js-yaml": ^4.3.3
+  "rimraf@5>glob": ^15.0.14

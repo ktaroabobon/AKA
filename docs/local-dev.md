@@ -80,11 +80,14 @@ gcloud projects add-iam-policy-binding aka-ai-api \
 ## 環境変数
 
 `ai/` の `config/env.ts` は Firestore 接続先プロジェクトを `GCP_PROJECT_ID` から
-読み取る。ローカル起動時は `.env` か shell に下記を設定する。
+読み取り、リクエストの `X-Aka-Token` ヘッダーを `AI_AUTH_TOKEN` と照合する
+(どちらも無いと起動しない)。ローカル起動時は `.env` か shell に下記を設定する。
 
 ```bash
 # ai/.env またはシェル起動スクリプトに記述
 export GCP_PROJECT_ID=aka-ai-api
+# bot と共有する合言葉 (32 文字以上)。ローカルでは任意の値でよい
+export AI_AUTH_TOKEN=  # `openssl rand -hex 32` の出力を貼る
 ```
 
 `.env` を使う場合はリポジトリの `.gitignore` 対象であることを確認してから
@@ -102,7 +105,7 @@ design.md / requirements.md の合意のとおり、本プロジェクトでは
 - ADC 経由で production Firestore に直接繋いだほうが、本番と同一の
   挙動 (TTL ポリシー、インデックス、認証) を確認できる
 - ローカル開発で使う `sessionKey` は実トラフィックと衝突しない命名規則
-  (テスト用プレフィックス) で運用すれば事故リスクは小さい
+  (`user:TEST001` など。`group:` / `room:` / `user:` + 英数字以外は 400 になる) で運用すれば事故リスクは小さい
 
 production Firestore に直接書き込むため、ローカル検証で残ったテストデータが
 気になる場合は `gcloud firestore` コマンドや GCP Console から手動で削除する。

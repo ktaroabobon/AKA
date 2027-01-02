@@ -4,9 +4,10 @@
  */
 export function decodeApiKey(encrypted: string): string {
   try {
-    const decoded = Buffer.from(encrypted, "base64").toString("utf-8");
-    if (!decoded) {
-      throw new Error("decoded value is empty");
+    const decoded = Buffer.from(encrypted, "base64").toString("utf-8").trim();
+    // ヘッダーに入れられない値は、fetch の例外文にキーがそのまま入ってログに出るため手前で弾く
+    if (!/^[\x21-\x7e]+$/.test(decoded)) {
+      throw new Error("decoded value is not a valid header value");
     }
     return decoded;
   } catch (cause) {

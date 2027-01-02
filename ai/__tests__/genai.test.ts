@@ -24,6 +24,7 @@ vi.mock("@google/genai", () => {
     },
     HarmBlockThreshold: {
       BLOCK_MEDIUM_AND_ABOVE: "BLOCK_MEDIUM_AND_ABOVE",
+      BLOCK_ONLY_HIGH: "BLOCK_ONLY_HIGH",
     },
     FinishReason: {
       SAFETY: "SAFETY",
@@ -165,7 +166,7 @@ describe("GenaiService.generate", () => {
     );
   });
 
-  it("chats.create に systemInstruction と safetySettings 4 カテゴリ (BLOCK_MEDIUM_AND_ABOVE) が渡される (Req 4.1, 4.2)", async () => {
+  it("chats.create に systemInstruction と safetySettings 4 カテゴリ (HARASSMENT だけ BLOCK_ONLY_HIGH) が渡される (Req 4.1, 4.2)", async () => {
     const { sendMessage, create } = await getMocks();
     sendMessage.mockResolvedValueOnce({
       text: "ok",
@@ -199,7 +200,11 @@ describe("GenaiService.generate", () => {
       ].sort(),
     );
     for (const s of settings) {
-      expect(s.threshold).toBe("BLOCK_MEDIUM_AND_ABOVE");
+      expect(s.threshold).toBe(
+        s.category === "HARM_CATEGORY_HARASSMENT"
+          ? "BLOCK_ONLY_HIGH"
+          : "BLOCK_MEDIUM_AND_ABOVE",
+      );
     }
   });
 

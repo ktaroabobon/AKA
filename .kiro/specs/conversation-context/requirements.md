@@ -40,7 +40,7 @@
   1. **入力側**: ユーザー発話を Gemini に送る前にマスク（Google 側に PII を残さない）
   2. **Firestore 履歴**: 保存前にマスク（履歴ログにも PII を残さない）
   3. **出力側**: Gemini の応答を LINE に返す前に再度マスク（オウム返し対策）
-- **補助**: Gemini `safetySettings` を 4 カテゴリ `BLOCK_MEDIUM_AND_ABOVE` で設定（性的/暴力/差別系を LLM 側でブロック）
+- **補助**: Gemini `safetySettings` を 4 カテゴリ `BLOCK_MEDIUM_AND_ABOVE`（HARASSMENT だけ誤判定を避けるため `BLOCK_ONLY_HIGH`）で設定（性的/暴力/差別系を LLM 側でブロック）
 - **実装強度**: 最小案
   - 自前 PII 正規表現 + `inappropriate-words-ja` 辞書 (Trie マッチ、NFKC 正規化前処理)
   - npm 依存追加なし（辞書のみ vendor 取り込み、ライセンス MIT のため CREDITS に明記）

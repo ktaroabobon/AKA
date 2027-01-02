@@ -582,7 +582,7 @@ export interface SessionService {
 **Responsibilities & Constraints**
 
 - `ai.chats.create({ model, config: { safetySettings, systemInstruction }, history })` でセッションを毎回新規作成 (Cloud Run instance 寿命内でキャッシュしない)
-- `safetySettings` は 4 カテゴリ `HARM_CATEGORY_HARASSMENT` / `_HATE_SPEECH` / `_SEXUALLY_EXPLICIT` / `_DANGEROUS_CONTENT` を `BLOCK_MEDIUM_AND_ABOVE`
+- `safetySettings` は 4 カテゴリ `HARM_CATEGORY_HARASSMENT` / `_HATE_SPEECH` / `_SEXUALLY_EXPLICIT` / `_DANGEROUS_CONTENT` を `BLOCK_MEDIUM_AND_ABOVE`（HARASSMENT だけ `BLOCK_ONLY_HIGH`）
 - SAFETY ブロック (`finishReason === SAFETY`) または空 candidates は `GenaiSafetyBlockedError` で投げる
 - ChatRoute が `GenaiSafetyBlockedError` を捕捉した際に `prompts/aka.ts` の `SAFETY_FALLBACK_MESSAGES` (3〜5 種類) から `lib/pickRandom.ts` の純関数で 1 つを選んで 200 で返す (Req 4.3, 4.5)
 - それ以外の Gemini エラーは既存 `GenaiServiceError` で包む
@@ -866,6 +866,6 @@ flowchart TD
 
 - **Firestore 認証**: Cloud Run の ADC 経由のみ。`roles/datastore.user` を SA に付与済みであることが前提。ローカル `.env` 等に Firestore credentials を置かない
 - **PII 保存禁止**: マスキング後のみ Firestore 永続化 (Req 5.4)、ログにも原文を出さない (Req 8.2)
-- **Gemini 安全フィルタ**: `safetySettings` 4 カテゴリ `BLOCK_MEDIUM_AND_ABOVE` で性的/暴力/差別系を LLM 側でブロック (Req 4.2)
+- **Gemini 安全フィルタ**: `safetySettings` 4 カテゴリ `BLOCK_MEDIUM_AND_ABOVE`（HARASSMENT だけ `BLOCK_ONLY_HIGH`）で性的/暴力/差別系を LLM 側でブロック (Req 4.2)
 - **エラーレスポンス透過防止**: `bot/aiClient.ts` は内部エラー詳細を返さず `null` のみ。controller が中立フォールバック (Req 8.4)
 - **新規 IAM 変更**: `roles/datastore.user` 1 ロールのみ追加。最小権限を維持

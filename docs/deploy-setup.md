@@ -21,6 +21,7 @@ AKA は 2 種類の SA を使い分ける。
 
 ランタイム SA に Firestore 権限が無いと `/chat/genai` が `SessionStoreError` で 500
 を返す ([fix #49](https://github.com/ktaroabobon/AKA/pull/49) の不具合事例)。
+LINE を直接つなぐための権限 (鍵の読み取りと Cloud Tasks) は 8 章のスクリプトが付ける。
 **デプロイ SA に `roles/datastore.user` を付与しても効かない**点に注意。
 
 ```bash
@@ -398,3 +399,41 @@ LINE bot を経由した end-to-end チェック:
 > bot 経由でランダム応答が連発する場合は ai 側で 500 / 502 が返って
 > chatWithAi が null フォールバックしている。Cloud Logging で
 > `severity>=WARNING` のフィルタを掛けて根本原因を確認する。
+
+---
+
+## 8. LINE を Cloud Run に直接つなぐ
+
+LINE の Webhook を GAS を通さず ai の `/line/webhook` で受ける。切り替えは LINE 側の
+Webhook URL だけで行い、戻すときも URL を戻すだけでよい。
+
+### 1) GCP の準備 (1 回だけ。デプロイより先に行う)
+
+[Cloud Shell](https://shell.cloud.google.com/) で実行する。鍵は画面に出さずに受け取り、
+Secret Manager (`line-channel-secret` / `line-channel-access-token` / `gemini-api-key`) に入れる。
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/ktaroabobon/AKA/master/scripts/setup-line-direct.sh
+bash setup-line-direct.sh
+```
+
+- チャネルシークレット: LINE Developers Console の **チャネル基本設定**
+- チャネルアクセストークン: GAS の Script Properties の `CHANNEL_ACCESS_TOKEN` (再発行しない。今のあかが止まる)
+- Gemini の API キー: GAS の Script Properties の `GEMINI_API_KEY`
+
+鍵が無いと `Deploy AKA` の `gcloud run deploy` が失敗する (動いている revision はそのまま残る)。
+
+### 2) Webhook URL の切り替え
+
+`Deploy AKA` の後、LINE Developers Console の **Messaging API 設定** で、今の URL を控えてから
+**Webhook URL** を次に変え、**検証** で成功することを確かめる。
+
+```
+https://aka-ai-api-service-225636122497.asia-northeast1.run.app/line/webhook
+```
+
+### 鍵を変えるとき
+
+新しい値を `gcloud secrets versions add <名前> --data-file=-` で足し、`Deploy AKA` を回す
+(起動時に読むため)。動くのを確かめたら、古い版は `gcloud secrets versions destroy` で消す
+(無効にしただけでは料金の数に入る)。

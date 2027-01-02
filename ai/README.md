@@ -4,20 +4,22 @@ AKA の LLM 応答バックエンド。Hono を Node.js ランタイムで動か
 
 ## エンドポイント
 
-| Method | Path          | 説明                    |
-| ------ | ------------- | ----------------------- |
-| GET    | `/health`     | ヘルスチェック          |
-| POST   | `/chat/genai` | Gemini を使って応答生成 |
+| Method | Path            | 説明                                               |
+| ------ | --------------- | -------------------------------------------------- |
+| GET    | `/health`       | ヘルスチェック                                     |
+| POST   | `/chat/genai`   | Gemini を使って応答生成                            |
+| POST   | `/line/webhook` | LINE の Webhook。Cloud Tasks に預けてすぐ返す      |
+| POST   | `/line/events`  | Cloud Tasks から受け、返事を作って LINE に返信する |
 
 リクエスト／レスポンスの詳細は `src/schemas/chat.ts` の zod スキーマを参照。
 
 ## 認証
 
-`/health` を除き、`X-Aka-Token` ヘッダーに `AI_AUTH_TOKEN` と同じ値が必要 (無い・違うと 401)。
+`/line/*` は LINE の署名 (`X-Line-Signature`) で確かめる。`/health` とこれを除き、`X-Aka-Token` ヘッダーに `AI_AUTH_TOKEN` と同じ値が必要 (無い・違うと 401)。
 
 ## API キーの渡し方
 
-GAS 側から base64 エンコードした API キーをリクエストごとに送る方式を引き継いでいる。
+`/chat/genai` は、GAS 側から base64 エンコードした API キーをリクエストごとに送る方式を引き継いでいる。
 
 ```json
 {

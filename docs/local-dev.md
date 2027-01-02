@@ -81,7 +81,9 @@ gcloud projects add-iam-policy-binding aka-ai-api \
 
 `ai/` の `config/env.ts` は Firestore 接続先プロジェクトを `GCP_PROJECT_ID` から
 読み取り、リクエストの `X-Aka-Token` ヘッダーを `AI_AUTH_TOKEN` と照合する
-(どちらも無いと起動しない)。ローカル起動時は `.env` か shell に下記を設定する。
+(どちらも無いと起動しない)。`LINE_CHANNEL_SECRET` / `LINE_CHANNEL_ACCESS_TOKEN` /
+`GEMINI_API_KEY` / `SERVICE_URL` も必須だが、`/line/*` を試さないなら任意の値でよい
+(`ai/.env.sample` を参照)。ローカル起動時は `.env` か shell に下記を設定する。
 
 ```bash
 # ai/.env またはシェル起動スクリプトに記述

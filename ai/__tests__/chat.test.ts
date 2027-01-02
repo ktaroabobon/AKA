@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createChatRoute, type ChatRouteDeps } from "../src/routes/chat.js";
+import { createChatRoute } from "../src/routes/chat.js";
+import {
+  createChatService,
+  type ChatServiceDeps,
+} from "../src/services/chat.js";
 import type { MaskFn } from "../src/services/moderation.js";
 import {
   GenaiSafetyBlockedError,
@@ -64,7 +68,7 @@ function makeMessageStore(stored: StoredMessage | null = null): MessageStore {
   };
 }
 
-function makeApp(deps: Partial<ChatRouteDeps> = {}) {
+function makeApp(deps: Partial<ChatServiceDeps> = {}) {
   const moderation = deps.moderation ?? makeMask();
   const sessionService = deps.sessionService ?? makeSession();
   const messageStore = deps.messageStore ?? makeMessageStore();
@@ -76,11 +80,14 @@ function makeApp(deps: Partial<ChatRouteDeps> = {}) {
   const logger = deps.logger ?? silentLogger();
   return {
     app: createChatRoute({
-      moderation,
-      sessionService,
-      messageStore,
-      genaiService,
-      modelLimitStore,
+      chatService: createChatService({
+        moderation,
+        sessionService,
+        messageStore,
+        genaiService,
+        modelLimitStore,
+        logger,
+      }),
       logger,
     }),
     moderation,
@@ -573,5 +580,60 @@ describe("POST /chat/genai", () => {
       });
       expect(genaiService.generate).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("ChatService: loadQuotedImage", () => {
+  const image = { mimeType: "image/png" as const, data: "AAAA" };
+
+  function makeService(stored: StoredMessage | null) {
+    const genaiService = makeGenai();
+    const service = createChatService({
+      moderation: makeMask(),
+      sessionService: makeSession(),
+      messageStore: makeMessageStore(stored),
+      genaiService,
+      modelLimitStore: {
+        getActive: vi.fn(async () => new Map<string, Date>()),
+        save: vi.fn(async () => undefined),
+      },
+      logger: silentLogger(),
+    });
+    return { service, genaiService };
+  }
+
+  const input = {
+    sessionKey: "group:C1",
+    prompt: "",
+    encryptedApiKey: "a2V5",
+    quotedMessageId: "99",
+  };
+
+  it("loads the image only when the quoted text is not stored", async () => {
+    const loadQuotedImage = vi.fn(async () => image);
+
+    const missing = makeService(null);
+    await missing.service.reply({ ...input, loadQuotedImage });
+    expect(loadQuotedImage).toHaveBeenCalledExactlyOnceWith("99");
+    expect(missing.genaiService.generate).toHaveBeenCalledWith(
+      expect.objectContaining({ image }),
+    );
+
+    const stored = makeService({
+      sessionKey: "group:C1",
+      sender: "user",
+      text: "雨だね",
+      expiresAt: Timestamp.now(),
+    });
+    await stored.service.reply({ ...input, loadQuotedImage });
+    expect(loadQuotedImage).toHaveBeenCalledOnce();
+  });
+
+  it("returns null when there is nothing to talk about", async () => {
+    const { service, genaiService } = makeService(null);
+    await expect(
+      service.reply({ ...input, loadQuotedImage: async () => null }),
+    ).resolves.toBeNull();
+    expect(genaiService.generate).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,10 @@ describe("createApp", () => {
   beforeAll(() => {
     vi.stubEnv("GCP_PROJECT_ID", "test-project");
     vi.stubEnv("AI_AUTH_TOKEN", AUTH_TOKEN);
+    vi.stubEnv("LINE_CHANNEL_SECRET", "channel-secret");
+    vi.stubEnv("LINE_CHANNEL_ACCESS_TOKEN", "access-token");
+    vi.stubEnv("GEMINI_API_KEY", "gemini-key");
+    vi.stubEnv("SERVICE_URL", "https://ai.example.com");
     vi.stubEnv("NODE_ENV", "test");
     vi.stubEnv("LOG_LEVEL", "silent");
     app = createApp(loadEnv()).app;
@@ -41,6 +45,16 @@ describe("createApp", () => {
     const find = await app.request("/messages/1?sessionKey=group:C1");
 
     expect([save.status, find.status]).toEqual([401, 401]);
+  });
+
+  it("checks the LINE signature, not the token, for /line", async () => {
+    const res = await app.request("/line/webhook", {
+      method: "POST",
+      headers: { "x-aka-token": AUTH_TOKEN },
+      body: '{"events":[]}',
+    });
+
+    expect(res.status).toBe(401);
   });
 
   it("serves /health without the token", async () => {

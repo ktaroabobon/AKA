@@ -14,6 +14,7 @@ name: Deploy AKA
 #     - roles/storage.admin
 #     - roles/artifactregistry.reader
 #     - roles/datastore.user  (Firestore conversation collection への RW)
+#   - LINE と Gemini の鍵は Secret Manager にある (scripts/setup-line-direct.sh で登録)
 # - bot ジョブ: secrets.CLASPRC_JSON, secrets.GAS_DEPLOYMENT_ID
 #   (LINE Webhook に登録済みの Web App の deploymentId)
 
@@ -45,6 +46,8 @@ env:
   # Firestore (`conversation` collection) への RW のため `roles/datastore.user`
   # を付与してある必要がある。詳細は docs/deploy-setup.md。
   RUNTIME_SA: aka-ai-api-sa@aka-ai-api.iam.gserviceaccount.com
+  # ai 自身の URL。Cloud Tasks が LINE のイベントをここへ届ける
+  SERVICE_URL: https://aka-ai-api-service-225636122497.asia-northeast1.run.app
 
 jobs:
   ai:
@@ -117,7 +120,8 @@ jobs:
             --service-account ${{ env.RUNTIME_SA }} \
             --allow-unauthenticated \
             --cpu-boost \
-            --set-env-vars "^|^NODE_ENV=production|GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }}|AI_AUTH_TOKEN=${AI_AUTH_TOKEN}"
+            --set-env-vars "^|^NODE_ENV=production|GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }}|SERVICE_URL=${{ env.SERVICE_URL }}|AI_AUTH_TOKEN=${AI_AUTH_TOKEN}" \
+            --set-secrets "LINE_CHANNEL_SECRET=line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=line-channel-access-token:latest,GEMINI_API_KEY=gemini-api-key:latest"
 
       - name: Smoke test (/health)
         run: |

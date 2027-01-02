@@ -50,6 +50,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: リクエストが大きすぎる（8 MB まで）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "502":
           description: 上流 Gemini 呼び出し失敗
           content:
@@ -84,6 +90,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: リクエストが大きすぎる（8 MB まで）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: 内部エラー（Firestore の失敗など）
           content:
@@ -111,7 +123,7 @@ paths:
           required: true
           schema:
             type: string
-            minLength: 1
+            pattern: "^(group|room|user):[A-Za-z0-9]{1,64}$"
       responses:
         "204":
           description: 同じ sessionKey の保存済みメッセージがある
@@ -149,12 +161,13 @@ components:
       properties:
         sessionKey:
           type: string
-          minLength: 1
+          pattern: "^(group|room|user):[A-Za-z0-9]{1,64}$"
           description: |
             会話セッションの識別子。`group:{groupId}` / `room:{roomId}` /
             `user:{userId}` のいずれかの形式で bot 側が組み立てる。
         prompt:
           type: string
+          maxLength: 10000
           description: |
             ユーザーからの発話。`quotedMessageId` / `quotedImage` が無いときは空文字不可。
             `quotedImage` があれば空文字（メンションだけ）でもよい。
@@ -194,7 +207,7 @@ components:
       properties:
         sessionKey:
           type: string
-          minLength: 1
+          pattern: "^(group|room|user):[A-Za-z0-9]{1,64}$"
           description: ChatRequest.sessionKey と同じ形式
         messageId:
           type: string

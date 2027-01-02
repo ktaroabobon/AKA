@@ -210,6 +210,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description リクエストが大きすぎる（8 MB まで） */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 内部エラー */
             500: {
                 headers: {
@@ -252,6 +261,15 @@ export interface operations {
             };
             /** @description 不正なリクエスト */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description リクエストが大きすぎる（8 MB まで） */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

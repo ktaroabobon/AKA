@@ -1,13 +1,16 @@
 import { z } from "zod";
-import { lineMessageIdSchema } from "./messages.js";
+import { lineMessageIdSchema, sessionKeySchema } from "./messages.js";
 
 // 5 MB の画像を base64 にした長さ (#76)。openapi の quotedImage.data.maxLength と揃える
 const MAX_IMAGE_BASE64_LENGTH = 4 * Math.ceil((5 * 1024 * 1024) / 3);
 
+// マスクの正規表現は長さの 2 乗で遅くなる。openapi の prompt.maxLength と揃える
+const MAX_PROMPT_LENGTH = 10000;
+
 export const chatRequestSchema = z
   .object({
-    sessionKey: z.string().min(1, "sessionKey must not be empty"),
-    prompt: z.string(),
+    sessionKey: sessionKeySchema,
+    prompt: z.string().max(MAX_PROMPT_LENGTH),
     encrypted_api_key: z.string().min(1, "encrypted_api_key must not be empty"),
     quotedMessageId: lineMessageIdSchema.optional(),
     quotedImage: z

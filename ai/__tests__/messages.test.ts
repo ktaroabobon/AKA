@@ -107,6 +107,18 @@ describe("POST /messages", () => {
     },
   );
 
+  it("returns 400 invalid_request for a sessionKey that is not a LINE source", async () => {
+    const fake = makeFakeFirestore();
+    const app = makeApp(createMessageStore(fake.firestore));
+
+    const res = await app.fetch(
+      makeRequest({ ...VALID_BODY, sessionKey: "a/b/c" }),
+    );
+
+    expect(res.status).toBe(400);
+    expect(fake.set).not.toHaveBeenCalled();
+  });
+
   it("returns 400 invalid_request for empty or too long text", async () => {
     const fake = makeFakeFirestore();
     const app = makeApp(createMessageStore(fake.firestore));

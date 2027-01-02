@@ -8,6 +8,9 @@ dist/
 # clasp
 .clasprc.json
 
+# google-github-actions/auth がデプロイ中に作る認証情報 (Cloud Build へ送らせない)
+gha-creds-*.json
+
 # Env
 .env
 .env.*

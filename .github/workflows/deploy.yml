@@ -6,7 +6,7 @@ name: Deploy AKA
 #
 # 事前セットアップ (WIF SA / GitHub Secrets / Firestore TTL 等) は
 # docs/deploy-setup.md を参照。
-# - ai ジョブ: secrets.GCP_WIF_PROVIDER, secrets.GCP_SERVICE_ACCOUNT
+# - ai ジョブ: secrets.GCP_WIF_PROVIDER, secrets.GCP_SERVICE_ACCOUNT, secrets.AI_AUTH_TOKEN
 #   - SA に必要なロール:
 #     - roles/cloudbuild.builds.editor
 #     - roles/run.admin
@@ -68,6 +68,16 @@ jobs:
             exit 1
           fi
 
+      # ai は AI_AUTH_TOKEN が無いと起動しない
+      - name: Check AI_AUTH_TOKEN is set
+        env:
+          AI_AUTH_TOKEN: ${{ secrets.AI_AUTH_TOKEN }}
+        run: |
+          if [ "${#AI_AUTH_TOKEN}" -lt 32 ]; then
+            echo "::error::Secret AI_AUTH_TOKEN is not set or shorter than 32 characters (see docs/deploy-setup.md)."
+            exit 1
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -99,13 +109,15 @@ jobs:
             .
 
       - name: Deploy to Cloud Run
+        env:
+          AI_AUTH_TOKEN: ${{ secrets.AI_AUTH_TOKEN }}
         run: |
           gcloud run deploy ${{ env.SERVICE_NAME }} \
             --image ${{ env.IMAGE }}:${{ steps.tag.outputs.value }} \
             --region ${{ env.GCP_REGION }} \
             --service-account ${{ env.RUNTIME_SA }} \
             --allow-unauthenticated \
-            --set-env-vars "^|^NODE_ENV=production|GEMINI_MODELS=${{ env.GEMINI_MODELS }}|GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }}"
+            --set-env-vars "^|^NODE_ENV=production|GEMINI_MODELS=${{ env.GEMINI_MODELS }}|GCP_PROJECT_ID=${{ env.GCP_PROJECT_ID }}|AI_AUTH_TOKEN=${AI_AUTH_TOKEN}"
 
       - name: Smoke test (/health)
         run: |

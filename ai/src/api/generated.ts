@@ -143,7 +143,7 @@ export interface components {
             reply: string;
         };
         ErrorResponse: {
-            /** @description エラーコード（invalid_request / invalid_api_key / not_found / genai_failed / internal_error） */
+            /** @description エラーコード（invalid_request / unauthorized / invalid_api_key / not_found / genai_failed / internal_error） */
             error: string;
             /** @description 補足メッセージ */
             message?: string;
@@ -210,6 +210,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 合言葉（X-Aka-Token）が無い・一致しない */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description リクエストが大きすぎる（8 MB まで） */
             413: {
                 headers: {
@@ -268,6 +277,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 合言葉（X-Aka-Token）が無い・一致しない */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description リクエストが大きすぎる（8 MB まで） */
             413: {
                 headers: {
@@ -311,6 +329,15 @@ export interface operations {
             };
             /** @description 不正なリクエスト */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 合言葉（X-Aka-Token）が無い・一致しない */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

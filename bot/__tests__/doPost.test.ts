@@ -235,6 +235,35 @@ describe("doPost: message saving (#75)", () => {
   });
 });
 
+describe("doPost: ai の認証", () => {
+  it("sends the token to every ai endpoint and never to LINE", () => {
+    routeFetch({
+      [`${MESSAGES_URL}/q-1?sessionKey=group%3AC1`]: () => fakeResponse(204),
+      [CHAT_URL]: () => fakeResponse(200, { reply: "海いいね！" }),
+    });
+    const event = groupTextEvent("@紅 この話どう思う？", true);
+    event.message = {
+      ...event.message!,
+      quotedMessageId: "q-1",
+    } as LineEvent["message"];
+
+    post(event);
+
+    const sent = fetchMock.mock.calls.map(([url, options]) => ({
+      toAi: (url as string).startsWith(TestConstants.AI_BASE_URL),
+      token: (options as { headers?: Record<string, string> }).headers?.[
+        "X-Aka-Token"
+      ],
+    }));
+    expect(sent.filter((c) => c.toAi)).toEqual(
+      Array(3).fill({ toAi: true, token: TestConstants.AI_AUTH_TOKEN }),
+    );
+    expect(sent.filter((c) => !c.toAi)).toEqual([
+      { toAi: false, token: undefined },
+    ]);
+  });
+});
+
 describe("doPost: quoted image (#76)", () => {
   const LOOKUP_URL = `${MESSAGES_URL}/q-1?sessionKey=group%3AC1`;
   const CONTENT_URL = "https://api-data.line.me/v2/bot/message/q-1/content";

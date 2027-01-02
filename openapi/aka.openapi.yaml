@@ -13,10 +13,13 @@ tags:
   - name: Health
   - name: Chat
   - name: Messages
+security:
+  - botToken: []
 paths:
   /health:
     get:
       operationId: getHealth
+      security: []
       tags: [Health]
       summary: ヘルスチェック
       responses:
@@ -46,6 +49,12 @@ paths:
                 $ref: "#/components/schemas/ChatResponse"
         "400":
           description: 不正なリクエスト or 不正な API キー
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: 合言葉（X-Aka-Token）が無い・一致しない
           content:
             application/json:
               schema:
@@ -86,6 +95,12 @@ paths:
           description: 保存した
         "400":
           description: 不正なリクエスト
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: 合言葉（X-Aka-Token）が無い・一致しない
           content:
             application/json:
               schema:
@@ -133,6 +148,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: 合言葉（X-Aka-Token）が無い・一致しない
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: 無い（期限切れ・sessionKey 不一致を含む）
           content:
@@ -146,6 +167,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    botToken:
+      type: apiKey
+      in: header
+      name: X-Aka-Token
+      description: bot と ai で共有する合言葉（AI_AUTH_TOKEN）
   schemas:
     HealthResponse:
       type: object
@@ -235,7 +262,7 @@ components:
       properties:
         error:
           type: string
-          description: エラーコード（invalid_request / invalid_api_key / not_found / genai_failed / internal_error）
+          description: エラーコード（invalid_request / unauthorized / invalid_api_key / not_found / genai_failed / internal_error）
         message:
           type: string
           description: 補足メッセージ

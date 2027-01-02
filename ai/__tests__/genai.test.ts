@@ -66,6 +66,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     GEMINI_MODELS: ["gemini-test-model"],
     NODE_ENV: "test",
     GCP_PROJECT_ID: "test-project",
+    AI_AUTH_TOKEN: "t".repeat(32),
     FIRESTORE_DATABASE_ID: "(default)",
     ...overrides,
   };

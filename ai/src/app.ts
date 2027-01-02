@@ -8,6 +8,7 @@ import { createGenaiService } from "./services/genai.js";
 import { createSessionService } from "./services/session.js";
 import { createMessageStore } from "./services/messageStore.js";
 import { mask } from "./services/moderation.js";
+import { requireToken } from "./lib/auth.js";
 import { getFirestore } from "./lib/firestore.js";
 import { createLogger } from "./lib/logger.js";
 import type { Env } from "./config/env.js";
@@ -37,6 +38,10 @@ export function createApp(env: Env) {
     );
   });
 
+  // smoke test が叩く /health だけは認証なしで返す。以降のルートはすべて合言葉が要る
+  app.route("/", createHealthRoute());
+  app.use("*", requireToken(env.AI_AUTH_TOKEN));
+
   app.use(
     "*",
     bodyLimit({
@@ -54,7 +59,6 @@ export function createApp(env: Env) {
     return c.json({ error: "internal_error" }, 500);
   });
 
-  app.route("/", createHealthRoute());
   app.route(
     "/",
     createChatRoute({

@@ -3,8 +3,13 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { createHealthRoute } from "./routes/health.js";
 import { createChatRoute } from "./routes/chat.js";
+import { createLineRoute } from "./routes/line.js";
 import { createMessagesRoute } from "./routes/messages.js";
+import { createChatService } from "./services/chat.js";
 import { createGenaiService } from "./services/genai.js";
+import { createLineBot } from "./services/lineBot.js";
+import { createLineClient } from "./services/lineClient.js";
+import { createLineQueue } from "./services/lineQueue.js";
 import { createModelLimitStore } from "./services/modelLimits.js";
 import { createSessionService } from "./services/session.js";
 import { createMessageStore } from "./services/messageStore.js";
@@ -28,6 +33,22 @@ export function createApp(env: Env) {
   );
   const sessionService = createSessionService(getFirestore());
   const messageStore = createMessageStore(getFirestore());
+  const chatService = createChatService({
+    moderation: mask,
+    sessionService,
+    messageStore,
+    genaiService,
+    modelLimitStore,
+    logger,
+  });
+  const lineBot = createLineBot({
+    chatService,
+    lineClient: createLineClient(env.LINE_CHANNEL_ACCESS_TOKEN),
+    messageStore,
+    moderation: mask,
+    geminiApiKey: env.GEMINI_API_KEY,
+    logger,
+  });
 
   const app = new Hono();
 
@@ -45,18 +66,6 @@ export function createApp(env: Env) {
     );
   });
 
-  // smoke test が叩く /health だけは認証なしで返す。以降のルートはすべて合言葉が要る
-  app.route("/", createHealthRoute());
-  app.use("*", requireToken(env.AI_AUTH_TOKEN));
-
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: MAX_BODY_BYTES,
-      onError: (c) => c.json({ error: "invalid_request" }, 413),
-    }),
-  );
-
   app.onError((err, c) => {
     // JSON として読めない body など、hono が投げるリクエスト側の誤り
     if (err instanceof HTTPException && err.status < 500) {
@@ -66,17 +75,30 @@ export function createApp(env: Env) {
     return c.json({ error: "internal_error" }, 500);
   });
 
+  // /health は認証なし、/line/* は LINE の署名で確かめる。以降のルートはすべて合言葉が要る
+  app.route("/", createHealthRoute());
   app.route(
     "/",
-    createChatRoute({
-      moderation: mask,
-      sessionService,
-      messageStore,
-      genaiService,
-      modelLimitStore,
+    createLineRoute({
+      channelSecret: env.LINE_CHANNEL_SECRET,
+      lineQueue: createLineQueue({
+        projectId: env.GCP_PROJECT_ID,
+        serviceUrl: env.SERVICE_URL,
+      }),
+      lineBot,
       logger,
     }),
   );
+  app.use("*", requireToken(env.AI_AUTH_TOKEN));
+  app.use(
+    "*",
+    bodyLimit({
+      maxSize: MAX_BODY_BYTES,
+      onError: (c) => c.json({ error: "invalid_request" }, 413),
+    }),
+  );
+
+  app.route("/", createChatRoute({ chatService, logger }));
   app.route(
     "/",
     createMessagesRoute({ moderation: mask, messageStore, logger }),

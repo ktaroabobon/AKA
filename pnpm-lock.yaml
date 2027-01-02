@@ -70,6 +70,9 @@ importers:
       dotenv:
         specifier: ^18.0.10
         version: 18.0.10
+      google-auth-library:
+        specifier: ^11.4.1
+        version: 11.4.1
       hono:
         specifier: ^5.0.6
         version: 5.0.6

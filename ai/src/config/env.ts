@@ -11,6 +11,16 @@ const envSchema = z.object({
   GCP_PROJECT_ID: z.string().min(1),
   // bot と共有する合言葉。未設定のまま誰でも呼べる状態で起動しないよう必須にする
   AI_AUTH_TOKEN: z.string().trim().min(32),
+  // LINE と Gemini の鍵。本番では Secret Manager から渡る
+  LINE_CHANNEL_SECRET: z.string().trim().min(1),
+  // ヘッダーに入れられない値は、fetch の例外文にそのまま入ってログに出るため弾く
+  LINE_CHANNEL_ACCESS_TOKEN: z
+    .string()
+    .trim()
+    .regex(/^[\x21-\x7e]+$/),
+  GEMINI_API_KEY: z.string().trim().min(1),
+  // このサービス自身の URL。Cloud Tasks がここの /line/events を呼ぶ
+  SERVICE_URL: z.url(),
   FIRESTORE_DATABASE_ID: z.string().min(1).default("(default)"),
 });
 

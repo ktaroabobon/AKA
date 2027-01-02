@@ -88,7 +88,7 @@ make oapi/check-gen   # CI 用: 生成型と yaml の差分検出
 - **OpenAPI を SSOT** にして bot / ai 間の型ズレを CI で機械検出 (`make oapi/check-gen`)
 - **依存方向の固定**: ai 内は `lib / vendor → schemas → services → routes → app` の一方向。逆参照しない
 - **ドメインエラー包み込み**: ライブラリ層の汎用 Error は `GenaiServiceError` 等の **ドメイン固有 Error** に包んでから上位へ投げ、ハンドラ層 (route / controller) で `ErrorResponse` に変換
-- **シークレット非ハードコード**: LINE トークンは GAS Script Properties、Gemini API キーは **bot 側で base64 化してリクエストごとに送信** (ai 側はサーバ持ちキーを保持しない)
+- **シークレット非ハードコード**: LINE トークンは GAS Script Properties、Gemini API キーは **bot 側で base64 化してリクエストごとに送信** (ai が自分の鍵を使うのは、LINE を直接受ける `/line/*` だけ。Secret Manager から受け取る)
 - **bot は Hono 不可**: GAS の制約で Hono は使えず、`UrlFetchApp.fetch` 直叩きと `doPost` グローバル関数 export で構築
 
 ## デプロイ

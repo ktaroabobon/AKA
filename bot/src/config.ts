@@ -37,7 +37,7 @@ export function getAiBaseUrl(): string {
 
 /** AKA-AI と共有する合言葉。Cloud Run の AI_AUTH_TOKEN と同じ値を入れる。 */
 export function getAiAuthToken(): string {
-  return getRequired(KEY_AI_AUTH_TOKEN);
+  return getRequired(KEY_AI_AUTH_TOKEN).trim();
 }
 
 /** Gemini の生 API キー（base64 化前）。 */

@@ -55,6 +55,12 @@ describe("createApp", () => {
     vi.stubEnv("AI_AUTH_TOKEN", AUTH_TOKEN);
   });
 
+  it("ignores whitespace around the configured token", () => {
+    vi.stubEnv("AI_AUTH_TOKEN", ` ${AUTH_TOKEN}\n`);
+    expect(loadEnv().AI_AUTH_TOKEN).toBe(AUTH_TOKEN);
+    vi.stubEnv("AI_AUTH_TOKEN", AUTH_TOKEN);
+  });
+
   it("returns 413 invalid_request for a body over the limit", async () => {
     const res = await app.fetch(post("a".repeat(8 * 1024 * 1024 + 1)));
 

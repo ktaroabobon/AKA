@@ -11,12 +11,17 @@ AKA の LLM 応答バックエンド。Hono を Node.js ランタイムで動か
 
 リクエスト／レスポンスの詳細は `src/schemas/chat.ts` の zod スキーマを参照。
 
+## 認証
+
+`/health` を除き、`X-Aka-Token` ヘッダーに `AI_AUTH_TOKEN` と同じ値が必要 (無い・違うと 401)。
+
 ## API キーの渡し方
 
 GAS 側から base64 エンコードした API キーをリクエストごとに送る方式を引き継いでいる。
 
 ```json
 {
+  "sessionKey": "user:TEST001",
   "prompt": "こんにちは",
   "encrypted_api_key": "<base64-encoded gemini api key>"
 }

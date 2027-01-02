@@ -249,6 +249,16 @@ describe("GET /messages/:messageId (#76)", () => {
     expect(store.get).not.toHaveBeenCalled();
   });
 
+  it("returns 400 invalid_request for a sessionKey that is not a LINE source", async () => {
+    const fake = makeFakeFirestore();
+    const app = makeApp(createMessageStore(fake.firestore));
+
+    const res = await app.request("/messages/1001?sessionKey=a%2Fb%2Fc");
+
+    expect(res.status).toBe(400);
+    expect(fake.doc).not.toHaveBeenCalled();
+  });
+
   it("returns 400 invalid_request without sessionKey", async () => {
     const res = await find(
       makeStore(async () => stored),

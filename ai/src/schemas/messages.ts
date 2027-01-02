@@ -8,7 +8,13 @@ export const lineMessageIdSchema = z
   .string()
   .regex(/^[0-9]{1,64}$/, "messageId must be 1-64 digits");
 
-const sessionKeySchema = z.string().min(1, "sessionKey must not be empty");
+// bot の buildSessionKey が作る形だけを通す。Firestore の doc id に使うので `/` などを入れさせない
+export const sessionKeySchema = z
+  .string()
+  .regex(
+    /^(group|room|user):[A-Za-z0-9]{1,64}$/,
+    "sessionKey must be group:{id}, room:{id} or user:{id}",
+  );
 
 export const saveMessageRequestSchema = z.object({
   sessionKey: sessionKeySchema,

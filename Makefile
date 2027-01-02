@@ -37,7 +37,7 @@ cp:
 	else \
 		cp ai/.env.sample ai/.env; \
 		echo "ai/.env を ai/.env.sample から作成しました。"; \
-		echo "GCP_PROJECT_ID と GEMINI_API_KEY を実値に書き換えてください。"; \
+		echo "GCP_PROJECT_ID と AI_AUTH_TOKEN と GEMINI_API_KEY を実値に書き換えてください。"; \
 	fi
 
 # ---------------- bot (GAS) ----------------

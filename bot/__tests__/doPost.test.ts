@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./setup.js";
-import { TestConstants } from "./setup.js";
+import { setProperty, TestConstants } from "./setup.js";
+import { randomMessageList } from "../src/constants.js";
 import { doPost } from "../src/lineMessageApi.js";
 import type { LineEvent } from "../src/types/line.js";
 
@@ -232,6 +233,58 @@ describe("doPost: message saving (#75)", () => {
     post(sticker);
 
     expect(callsTo(MESSAGES_URL)).toEqual([]);
+  });
+});
+
+describe("doPost: ai の認証", () => {
+  it("ignores whitespace around the registered token", () => {
+    setProperty("AI_AUTH_TOKEN", ` ${TestConstants.AI_AUTH_TOKEN}\n`);
+    routeFetch({ [CHAT_URL]: () => fakeResponse(200, { reply: "やあ" }) });
+
+    post(groupTextEvent("@紅 やあ", true));
+
+    const chat = fetchMock.mock.calls.find(([url]) => url === CHAT_URL);
+    expect(chat?.[1].headers).toEqual({
+      "X-Aka-Token": TestConstants.AI_AUTH_TOKEN,
+    });
+  });
+
+  it("replies with a canned line without calling ai when the token is not registered", () => {
+    setProperty("AI_AUTH_TOKEN", null);
+    routeFetch({});
+
+    post(groupTextEvent("@紅 やあ", true));
+
+    expect(callsTo(CHAT_URL)).toEqual([]);
+    const [reply] = callsTo(LINE_REPLY_URL);
+    expect(randomMessageList).toContain(reply.messages[0].text);
+  });
+
+  it("sends the token to every ai endpoint and never to LINE", () => {
+    routeFetch({
+      [`${MESSAGES_URL}/q-1?sessionKey=group%3AC1`]: () => fakeResponse(204),
+      [CHAT_URL]: () => fakeResponse(200, { reply: "海いいね！" }),
+    });
+    const event = groupTextEvent("@紅 この話どう思う？", true);
+    event.message = {
+      ...event.message!,
+      quotedMessageId: "q-1",
+    } as LineEvent["message"];
+
+    post(event);
+
+    const sent = fetchMock.mock.calls.map(([url, options]) => ({
+      toAi: (url as string).startsWith(TestConstants.AI_BASE_URL),
+      token: (options as { headers?: Record<string, string> }).headers?.[
+        "X-Aka-Token"
+      ],
+    }));
+    expect(sent.filter((c) => c.toAi)).toEqual(
+      Array(3).fill({ toAi: true, token: TestConstants.AI_AUTH_TOKEN }),
+    );
+    expect(sent.filter((c) => !c.toAi)).toEqual([
+      { toAi: false, token: undefined },
+    ]);
   });
 });
 

@@ -45,6 +45,7 @@ make cp
 
 # 2) ai/.env を編集して実値を入れる
 #    - GCP_PROJECT_ID: Firestore conversation を置く GCP project
+#    - AI_AUTH_TOKEN: bot と共有する合言葉。ローカルでは 32 文字以上の任意の値
 #    - GEMINI_API_KEY: curl テスト時に使う Gemini API キー (ai サーバ自身は読まない)
 $EDITOR ai/.env
 

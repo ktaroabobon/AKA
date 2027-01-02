@@ -1,4 +1,4 @@
-import { getAiBaseUrl, getGeminiApiKey } from "./config.js";
+import { getAiAuthToken, getAiBaseUrl, getGeminiApiKey } from "./config.js";
 import { fetchQuotedImage } from "./lineContent.js";
 import type { components } from "./api/generated.js";
 
@@ -21,6 +21,10 @@ function aiUrl(path: string): string {
   return `${getAiBaseUrl().replace(/\/$/, "")}${path}`;
 }
 
+function aiHeaders(): Record<string, string> {
+  return { "X-Aka-Token": getAiAuthToken() };
+}
+
 /**
  * AKA-AI の /messages にメッセージを保存する (#75)。
  * LINE は返信先の本文を後から返さないので、受け取った / 送った時点で保存しておく。
@@ -31,6 +35,7 @@ export function saveMessage(input: SaveMessageRequest): void {
     const response = UrlFetchApp.fetch(aiUrl("/messages"), {
       method: "post",
       contentType: "application/json; charset=UTF-8",
+      headers: aiHeaders(),
       payload: JSON.stringify(input),
       muteHttpExceptions: true,
     });
@@ -56,7 +61,7 @@ function isQuotedTextMissing(messageId: string, sessionKey: string): boolean {
       aiUrl(
         `/messages/${encodeURIComponent(messageId)}?sessionKey=${encodeURIComponent(sessionKey)}`,
       ),
-      { method: "get", muteHttpExceptions: true },
+      { method: "get", headers: aiHeaders(), muteHttpExceptions: true },
     );
     return response.getResponseCode() === 404;
   } catch (err) {
@@ -112,6 +117,7 @@ export function chatWithAiResult(
     response = UrlFetchApp.fetch(url, {
       method: "post",
       contentType: "application/json; charset=UTF-8",
+      headers: aiHeaders(),
       payload: JSON.stringify(body),
       muteHttpExceptions: true,
     });

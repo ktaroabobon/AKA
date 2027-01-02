@@ -214,16 +214,31 @@ pbcopy < ~/.clasprc.json
 | `GCP_SERVICE_ACCOUNT` | `github-actions-deployer@aka-ai-api.iam.gserviceaccount.com`                                                     |
 | `CLASPRC_JSON`        | `~/.clasprc.json` の中身を改行込みで貼る                                                                         |
 | `GAS_DEPLOYMENT_ID`   | LINE の Webhook URL の `/macros/s/` と `/exec` の間 (7 章)                                                       |
+| `AI_AUTH_TOKEN`       | bot と ai で共有する合言葉 (下記)                                                                                |
 
 確認:
 
 ```bash
 gh secret list
+# AI_AUTH_TOKEN        ...
 # CLASPRC_JSON         ...
 # GAS_DEPLOYMENT_ID    ...
 # GCP_SERVICE_ACCOUNT  ...
 # GCP_WIF_PROVIDER     ...
 ```
+
+### `AI_AUTH_TOKEN` (bot と ai の合言葉)
+
+ai は `X-Aka-Token` ヘッダーがこの値と一致するリクエストだけを受け付ける
+(`/health` を除く)。同じ値を 2 か所に登録してから `Deploy AKA` を回す。
+
+1. `openssl rand -hex 32` で値を作る
+2. GitHub Secrets に `AI_AUTH_TOKEN` として登録する (`Deploy AKA` が Cloud Run の環境変数に渡す)
+3. GAS エディタ (`make console`) の **プロジェクトの設定** → **スクリプト プロパティ** に、
+   同じ値を `AI_AUTH_TOKEN` として追加する
+
+値がずれているか Script Properties に無いと、あかは決まったセリフしか返さなくなる。値を変えるときは両方を書き換えてから
+`Deploy AKA` を回す (終わるまでの数分は AI の応答が止まる)。
 
 ---
 
@@ -246,7 +261,7 @@ GitHub の Actions タブから **Deploy AKA** (`.github/workflows/deploy.yml`) 
 - 入力 `ref` にデプロイ対象のブランチ / タグ / SHA を指定（通常は `master`）
 - `Deploy AKA` 内で **jobs.ai → jobs.bot** の順に直列実行される
   (bot は新しい ai の API に依存するため、ai の反映を確認してから bot を公開する)
-  - `jobs.ai`: `GAS_DEPLOYMENT_ID` の登録確認 → WIF 認証 → `gcloud builds submit`
+  - `jobs.ai`: `GAS_DEPLOYMENT_ID` と `AI_AUTH_TOKEN` の登録確認 → WIF 認証 → `gcloud builds submit`
     → `gcloud run deploy` (commit SHA タグのイメージ)
     → Cloud Run service URL の `/health` に対し smoke check (curl で HTTP コード確認)
   - `jobs.bot`: `needs: ai` 付きで、ai と同じ commit を checkout して clasp credentials を復元し `pnpm --filter bot build`

@@ -5,10 +5,12 @@ import { createHealthRoute } from "./routes/health.js";
 import { createChatRoute } from "./routes/chat.js";
 import { createMessagesRoute } from "./routes/messages.js";
 import { createGenaiService } from "./services/genai.js";
+import { createModelLimitStore } from "./services/modelLimits.js";
 import { createSessionService } from "./services/session.js";
 import { createMessageStore } from "./services/messageStore.js";
 import { mask } from "./services/moderation.js";
 import { requireToken } from "./lib/auth.js";
+import { GEMINI_MODELS } from "./config/models.js";
 import { getFirestore } from "./lib/firestore.js";
 import { createLogger } from "./lib/logger.js";
 import type { Env } from "./config/env.js";
@@ -18,7 +20,12 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 export function createApp(env: Env) {
   const logger = createLogger(env);
-  const genaiService = createGenaiService(env, logger);
+  const modelLimitStore = createModelLimitStore(getFirestore(), logger);
+  const genaiService = createGenaiService(
+    GEMINI_MODELS,
+    modelLimitStore,
+    logger,
+  );
   const sessionService = createSessionService(getFirestore());
   const messageStore = createMessageStore(getFirestore());
 
@@ -66,6 +73,7 @@ export function createApp(env: Env) {
       sessionService,
       messageStore,
       genaiService,
+      modelLimitStore,
       logger,
     }),
   );

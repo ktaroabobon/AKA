@@ -6,8 +6,9 @@
  * - `safetySettings` は 4 カテゴリ (HARASSMENT / HATE_SPEECH / SEXUALLY_EXPLICIT /
  *   DANGEROUS_CONTENT) を `BLOCK_MEDIUM_AND_ABOVE` で固定し、HARASSMENT だけ
  *   `BLOCK_ONLY_HIGH` にする (Req 4.2)
- * - `GEMINI_MODELS` をカンマ区切りの候補一覧として、429/5xx/ネットワーク系の
- *   一過性失敗時だけ先頭から順番に試す。
+ * - `config/models.ts` の一覧を優先順に使う。上限に達したと分かっているモデルは
+ *   試さずに飛ばし (`services/modelLimits.ts`)、429/404/5xx/ネットワーク系の失敗時だけ
+ *   次のモデルへ進む。
  * - SAFETY ブロック (`finishReason === SAFETY`)・空 candidates・空 text は
  *   `GenaiSafetyBlockedError` を投げる。route 層が捕捉して履歴に保存せず、
  *   中立メッセージを返す (Req 4.3)
@@ -23,11 +24,15 @@ import {
   HarmCategory,
 } from "@google/genai";
 
-import type { Env } from "../config/env.js";
 import type { ChatRequest } from "../schemas/chat.js";
 import { ApiKeyDecodeError, decodeApiKey } from "../lib/decode.js";
 import type { Logger } from "../lib/logger.js";
 import { akaSystemInstruction } from "../prompts/aka.js";
+import {
+  limitedUntil,
+  type ModelLimits,
+  type ModelLimitStore,
+} from "./modelLimits.js";
 import type { ConversationMessage } from "./session.js";
 
 export class GenaiServiceError extends Error {
@@ -57,6 +62,8 @@ export interface GenaiGenerateInput {
   userText: string;
   encryptedApiKey: string;
   image?: GenaiImage;
+  /** 上限に達していて、まだ戻っていないモデル。 */
+  modelLimits: ModelLimits;
 }
 
 export interface GenaiService {
@@ -141,18 +148,29 @@ function logAttempt(
   }
 }
 
-function getModelCandidates(env: Env): string[] {
-  const seen = new Set<string>();
-  return env.GEMINI_MODELS.filter((model) => {
-    if (model.length === 0 || seen.has(model)) return false;
-    seen.add(model);
-    return true;
-  });
+/**
+ * 今使えるモデルを優先順に返す。全部が上限に達しているときは、順に試して待たせず、
+ * 最も早く戻るものを 1 つだけ試す。
+ */
+function getModelCandidates(
+  models: readonly string[],
+  limits: ModelLimits,
+): readonly string[] {
+  const available = models.filter((model) => !limits.has(model));
+  if (available.length > 0) return available;
+  const resetAt = (model: string) => limits.get(model)?.getTime() ?? 0;
+  return [...models].sort((a, b) => resetAt(a) - resetAt(b)).slice(0, 1);
 }
+
+/**
+ * 混雑などの失敗は返るまでが長く、覚えて飛ばすこともできない。一覧が長くても
+ * 順に試して待たせないよう、この回数で諦める。
+ */
+const MAX_TRANSIENT_FAILURES = 2;
 
 function isRetryableUpstreamFailure(statusCode: number | undefined): boolean {
   if (statusCode === undefined) return true;
-  return [429, 500, 502, 503, 504].includes(statusCode);
+  return [404, 429, 500, 502, 503, 504].includes(statusCode);
 }
 
 async function generateWithModel(input: {
@@ -252,42 +270,62 @@ async function generateWithModel(input: {
   return reply;
 }
 
-export function createGenaiService(env: Env, logger?: Logger): GenaiService {
+export function createGenaiService(
+  models: readonly string[],
+  modelLimitStore: ModelLimitStore,
+  logger?: Logger,
+): GenaiService {
   return {
-    async generate({ history, userText, encryptedApiKey, image }) {
+    async generate({ history, userText, encryptedApiKey, image, modelLimits }) {
       // ApiKeyDecodeError はそのまま投げる (route 層が 400 invalid_api_key として直接処理)
       const apiKey = decodeApiKey(encryptedApiKey);
       const ai = new GoogleGenAI({ apiKey });
-      const models = getModelCandidates(env);
-      let lastError: GenaiServiceError | undefined;
+      const candidates = getModelCandidates(models, modelLimits);
+      const saves: Promise<void>[] = [];
+      let transientFailures = 0;
 
-      for (const [index, model] of models.entries()) {
-        try {
-          return await generateWithModel({
-            ai,
-            model,
-            history,
-            userText,
-            image,
-            attempt: index + 1,
-            fallbackUsed: index > 0,
-            logger,
-          });
-        } catch (err) {
-          if (err instanceof ApiKeyDecodeError) throw err;
-          if (err instanceof GenaiSafetyBlockedError) throw err;
-          if (!(err instanceof GenaiServiceError)) throw err;
+      try {
+        for (const [index, model] of candidates.entries()) {
+          try {
+            return await generateWithModel({
+              ai,
+              model,
+              history,
+              userText,
+              image,
+              attempt: index + 1,
+              fallbackUsed: model !== models[0],
+              logger,
+            });
+          } catch (err) {
+            if (!(err instanceof GenaiServiceError)) throw err;
+            if (err instanceof GenaiSafetyBlockedError) throw err;
 
-          lastError = err;
-          const statusCode = getErrorStatusCode(err.cause);
-          const isLastAttempt = index === models.length - 1;
-          if (isLastAttempt || !isRetryableUpstreamFailure(statusCode)) {
-            throw err;
+            const statusCode = getErrorStatusCode(err.cause);
+            const until = limitedUntil(
+              statusCode,
+              err.cause instanceof Error ? err.cause.message : "",
+              new Date(),
+            );
+            // 次のモデルを待たせないよう、保存は並行で進める
+            if (until) saves.push(modelLimitStore.save(model, until));
+            else transientFailures += 1;
+
+            const isLastAttempt = index === candidates.length - 1;
+            if (
+              isLastAttempt ||
+              transientFailures >= MAX_TRANSIENT_FAILURES ||
+              !isRetryableUpstreamFailure(statusCode)
+            ) {
+              throw err;
+            }
           }
         }
+        throw new GenaiServiceError("No Gemini models configured");
+      } finally {
+        // Cloud Run は応答を返すと CPU を止めるので、返す前に保存を終わらせる
+        await Promise.all(saves);
       }
-
-      throw lastError ?? new GenaiServiceError("No Gemini models configured");
     },
   };
 }

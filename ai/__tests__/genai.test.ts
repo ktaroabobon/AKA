@@ -57,20 +57,21 @@ import {
 } from "../src/services/genai.js";
 import { akaSystemInstruction } from "../src/prompts/aka.js";
 import type { ConversationMessage } from "../src/services/session.js";
-import type { Env } from "../src/config/env.js";
 import type { Logger } from "../src/lib/logger.js";
 
-function makeEnv(overrides: Partial<Env> = {}): Env {
+function makeLimitStore() {
   return {
-    PORT: 8080,
-    LOG_LEVEL: "info",
-    GEMINI_MODELS: ["gemini-test-model"],
-    NODE_ENV: "test",
-    GCP_PROJECT_ID: "test-project",
-    AI_AUTH_TOKEN: "t".repeat(32),
-    FIRESTORE_DATABASE_ID: "(default)",
-    ...overrides,
+    getActive: vi.fn(async () => new Map<string, Date>()),
+    save: vi.fn(async () => undefined),
   };
+}
+
+function makeService(
+  models: string[] = ["gemini-test-model"],
+  logger?: Logger,
+  limitStore = makeLimitStore(),
+) {
+  return createGenaiService(models, limitStore, logger);
 }
 
 function makeLogger(): Logger {
@@ -96,6 +97,7 @@ function makeInput(
     history: [],
     userText: "こんにちは",
     encryptedApiKey: ENCRYPTED_API_KEY,
+    modelLimits: new Map(),
     ...overrides,
   };
 }
@@ -116,7 +118,7 @@ describe("GenaiService.generate", () => {
       candidates: [{ finishReason: "STOP" }],
     });
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
     const reply = await service.generate(makeInput({ userText: "やっほー" }));
 
     expect(reply).toBe("あかはねー、元気だよ！");
@@ -132,7 +134,7 @@ describe("GenaiService.generate", () => {
     });
     const image = { mimeType: "image/jpeg" as const, data: "aW1n" };
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
     await service.generate(makeInput({ userText: "これ何？", image }));
 
     expect(sendMessage).toHaveBeenCalledWith({
@@ -148,7 +150,7 @@ describe("GenaiService.generate", () => {
     });
     const logger = makeLogger();
 
-    const service = createGenaiService(makeEnv(), logger);
+    const service = makeService(undefined, logger);
     await service.generate(makeInput());
 
     expect(logger.info).toHaveBeenCalledWith(
@@ -171,7 +173,7 @@ describe("GenaiService.generate", () => {
       candidates: [{ finishReason: "STOP" }],
     });
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
     await service.generate(makeInput());
 
     expect(create).toHaveBeenCalledTimes(1);
@@ -219,7 +221,7 @@ describe("GenaiService.generate", () => {
       { role: "model", text: "おはよ〜", ts },
     ];
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
     await service.generate(makeInput({ history }));
 
     const arg = create.mock.calls[0]?.[0] as {
@@ -238,7 +240,7 @@ describe("GenaiService.generate", () => {
       candidates: [{ finishReason: "SAFETY" }],
     });
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
 
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiSafetyBlockedError,
@@ -255,7 +257,7 @@ describe("GenaiService.generate", () => {
       candidates: [{ finishReason: "STOP" }],
     });
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiSafetyBlockedError,
     );
@@ -268,7 +270,7 @@ describe("GenaiService.generate", () => {
       candidates: [],
     });
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiSafetyBlockedError,
     );
@@ -279,7 +281,7 @@ describe("GenaiService.generate", () => {
     const { sendMessage } = await getMocks();
     sendMessage.mockRejectedValue(cause);
 
-    const service = createGenaiService(makeEnv());
+    const service = makeService();
 
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiServiceError,
@@ -298,7 +300,7 @@ describe("GenaiService.generate", () => {
     sendMessage.mockRejectedValueOnce(cause);
     const logger = makeLogger();
 
-    const service = createGenaiService(makeEnv(), logger);
+    const service = makeService(undefined, logger);
 
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiServiceError,
@@ -316,7 +318,7 @@ describe("GenaiService.generate", () => {
     );
   });
 
-  it("retryable error の場合は GEMINI_MODELS を上から順番に試す", async () => {
+  it("retryable error の場合は モデルの一覧を上から順番に試す", async () => {
     const { sendMessage, create } = await getMocks();
     sendMessage
       .mockRejectedValueOnce({ status: 503, message: "high demand" })
@@ -326,8 +328,8 @@ describe("GenaiService.generate", () => {
       });
     const logger = makeLogger();
 
-    const service = createGenaiService(
-      makeEnv({ GEMINI_MODELS: ["gemini-test-model", "gemini-next-model"] }),
+    const service = makeService(
+      ["gemini-test-model", "gemini-next-model"],
       logger,
     );
     const reply = await service.generate(makeInput());
@@ -365,9 +367,7 @@ describe("GenaiService.generate", () => {
     const { sendMessage, create } = await getMocks();
     sendMessage.mockRejectedValueOnce({ status: 400, message: "bad request" });
 
-    const service = createGenaiService(
-      makeEnv({ GEMINI_MODELS: ["gemini-test-model", "gemini-next-model"] }),
-    );
+    const service = makeService(["gemini-test-model", "gemini-next-model"]);
 
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiServiceError,
@@ -385,13 +385,84 @@ describe("GenaiService.generate", () => {
       candidates: [{ finishReason: "SAFETY" }],
     });
 
-    const service = createGenaiService(
-      makeEnv({ GEMINI_MODELS: ["gemini-test-model", "gemini-next-model"] }),
-    );
+    const service = makeService(["gemini-test-model", "gemini-next-model"]);
 
     await expect(service.generate(makeInput())).rejects.toBeInstanceOf(
       GenaiSafetyBlockedError,
     );
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("上限に達しているモデルは試さずに飛ばす", async () => {
+    const { sendMessage, create } = await getMocks();
+    sendMessage.mockResolvedValueOnce({
+      text: "ok",
+      candidates: [{ finishReason: "STOP" }],
+    });
+
+    await makeService(["model-a", "model-b"]).generate(
+      makeInput({ modelLimits: new Map([["model-a", new Date()]]) }),
+    );
+
+    expect(create.mock.calls.map(([arg]) => arg.model)).toEqual(["model-b"]);
+  });
+
+  it("全モデルが上限に達していたら、最も早く戻るものだけを試す", async () => {
+    const { sendMessage, create } = await getMocks();
+    sendMessage.mockRejectedValue({ status: 429 });
+
+    await expect(
+      makeService(["model-a", "model-b"]).generate(
+        makeInput({
+          modelLimits: new Map([
+            ["model-a", new Date("2027-01-02T08:00:00Z")],
+            ["model-b", new Date("2027-01-02T06:00:00Z")],
+          ]),
+        }),
+      ),
+    ).rejects.toBeInstanceOf(GenaiServiceError);
+
+    expect(create.mock.calls.map(([arg]) => arg.model)).toEqual(["model-b"]);
+  });
+
+  it("429 のモデルを覚えて次のモデルで応答する。503 は覚えない", async () => {
+    const { sendMessage } = await getMocks();
+    sendMessage
+      .mockRejectedValueOnce({ status: 429 })
+      .mockRejectedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({
+        text: "ok",
+        candidates: [{ finishReason: "STOP" }],
+      });
+    const limitStore = makeLimitStore();
+
+    const reply = await makeService(
+      ["model-a", "model-b", "model-c"],
+      undefined,
+      limitStore,
+    ).generate(makeInput());
+
+    expect(reply).toBe("ok");
+    expect(limitStore.save.mock.calls).toEqual([["model-a", expect.any(Date)]]);
+  });
+
+  it("混雑などの失敗が 2 回続いたら、残りのモデルを試して待たせずに諦める", async () => {
+    const { sendMessage, create } = await getMocks();
+    sendMessage
+      .mockRejectedValueOnce({ status: 429 })
+      .mockRejectedValue({ status: 503 });
+
+    await expect(
+      makeService(["model-a", "model-b", "model-c", "model-d"]).generate(
+        makeInput(),
+      ),
+    ).rejects.toBeInstanceOf(GenaiServiceError);
+
+    // すぐ返る 429 は数えない
+    expect(create.mock.calls.map(([arg]) => arg.model)).toEqual([
+      "model-a",
+      "model-b",
+      "model-c",
+    ]);
   });
 });

@@ -29,6 +29,7 @@ vi.mock("@google/genai", () => {
       SAFETY: "SAFETY",
       STOP: "STOP",
     },
+    ThinkingLevel: { MINIMAL: "MINIMAL" },
     // テストから参照するためにモックも export しておく
     __mocks__: { sendMessage, create },
   };
@@ -198,6 +199,26 @@ describe("GenaiService.generate", () => {
     for (const s of settings) {
       expect(s.threshold).toBe("BLOCK_MEDIUM_AND_ABOVE");
     }
+  });
+
+  it.each([
+    ["gemini-3.5-flash", { thinkingLevel: "MINIMAL" }],
+    // 2.5 系は thinkingLevel に対応していない
+    ["gemini-2.5-flash", { thinkingBudget: 0 }],
+  ])("%s の思考を最小にして呼ぶ", async (model, expected) => {
+    const { sendMessage, create } = await getMocks();
+    sendMessage.mockResolvedValueOnce({
+      text: "ok",
+      candidates: [{ finishReason: "STOP" }],
+    });
+
+    const service = createGenaiService(makeEnv({ GEMINI_MODELS: [model] }));
+    await service.generate(makeInput());
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      model,
+      config: { thinkingConfig: expected },
+    });
   });
 
   it("ConversationMessage[] history を Content[] に変換して chats.create に渡す (Req 4.1)", async () => {

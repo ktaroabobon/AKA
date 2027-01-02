@@ -5,6 +5,7 @@
  *   でセッションを毎リクエスト生成し、`chat.sendMessage({ message: userText })` で応答取得
  * - `safetySettings` は 4 カテゴリ (HARASSMENT / HATE_SPEECH / SEXUALLY_EXPLICIT /
  *   DANGEROUS_CONTENT) を `BLOCK_MEDIUM_AND_ABOVE` で固定 (Req 4.2)
+ * - 応答を速くするため、思考 (`thinkingConfig`) は最小にする
  * - `GEMINI_MODELS` をカンマ区切りの候補一覧として、429/5xx/ネットワーク系の
  *   一過性失敗時だけ先頭から順番に試す。
  * - SAFETY ブロック (`finishReason === SAFETY`)・空 candidates・空 text は
@@ -20,6 +21,8 @@ import {
   GoogleGenAI,
   HarmBlockThreshold,
   HarmCategory,
+  type ThinkingConfig,
+  ThinkingLevel,
 } from "@google/genai";
 
 import type { Env } from "../config/env.js";
@@ -71,6 +74,16 @@ const SAFETY_SETTINGS = [
   category,
   threshold: HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE,
 }));
+
+/**
+ * 思考を最小にする設定。あかの返事は短い雑談なので、思考の時間がそのまま待ち時間になる。
+ * 2.5 系は `thinkingLevel` に対応せず、`thinkingBudget: 0` で思考を止める。
+ */
+function minimalThinking(model: string): ThinkingConfig {
+  return model.startsWith("gemini-2.5")
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: ThinkingLevel.MINIMAL };
+}
 
 function toContent(m: ConversationMessage): Content {
   return { role: m.role, parts: [{ text: m.text }] };
@@ -162,6 +175,7 @@ async function generateWithModel(input: {
     config: {
       systemInstruction: akaSystemInstruction,
       safetySettings: SAFETY_SETTINGS,
+      thinkingConfig: minimalThinking(input.model),
     },
     history: input.history.map(toContent),
   });

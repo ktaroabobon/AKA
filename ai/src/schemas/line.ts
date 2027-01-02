@@ -38,28 +38,41 @@ const commonFields = {
   timestamp: z.number(),
 };
 
-/** あかが扱うイベント。これ以外 (スタンプ・画像・退会など) は読み飛ばす。 */
+/** あかが扱うイベント。これ以外 (退会など) は読み飛ばす。 */
 export const lineEventSchema = z.discriminatedUnion("type", [
   z.object({ ...commonFields, type: z.literal("join") }),
   z.object({
     ...commonFields,
     type: z.literal("message"),
-    message: z.object({
-      type: z.literal("text"),
-      id: lineMessageIdSchema,
-      text: z.string().min(1).max(MAX_TEXT_LENGTH),
-      quotedMessageId: lineMessageIdSchema.optional(),
-      mention: z
-        .object({
-          mentionees: z.array(z.object({ isSelf: z.boolean().optional() })),
-        })
-        .optional(),
-    }),
+    message: z.discriminatedUnion("type", [
+      z.object({
+        type: z.literal("text"),
+        id: lineMessageIdSchema,
+        text: z.string().min(1).max(MAX_TEXT_LENGTH),
+        quotedMessageId: lineMessageIdSchema.optional(),
+        mention: z
+          .object({
+            mentionees: z.array(z.object({ isSelf: z.boolean().optional() })),
+          })
+          .optional(),
+      }),
+      // 本文が無いので、個チャで決まったセリフを返すだけ
+      z.object({
+        type: z.enum([
+          "sticker",
+          "image",
+          "video",
+          "audio",
+          "file",
+          "location",
+        ]),
+      }),
+    ]),
   }),
 ]);
 
 export type LineEvent = z.infer<typeof lineEventSchema>;
-export type LineTextEvent = Extract<LineEvent, { type: "message" }>;
+export type LineMessageEvent = Extract<LineEvent, { type: "message" }>;
 
 /** 接続確認では events が空で届く。 */
 export const lineWebhookSchema = z.object({ events: z.array(z.unknown()) });

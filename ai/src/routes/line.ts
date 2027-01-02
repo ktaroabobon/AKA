@@ -70,7 +70,8 @@ export function createLineRoute({
   }
 
   async function handleAll(events: LineEvent[]): Promise<void> {
-    await Promise.all(events.map((event) => lineBot.handle(event)));
+    // 並行させると、同じ会話の発言が互いの履歴を上書きして消してしまう
+    for (const event of events) await lineBot.handle(event);
   }
 
   app.post("/line/webhook", async (c) => {

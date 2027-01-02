@@ -2,21 +2,23 @@
  * LineClient — LINE Messaging API の呼び出し (返信と、返信先の画像の取得)。
  * 失敗は `LineClientError` に包んで投げる。アクセストークンはログにも例外にも出さない。
  */
-import type { ChatRequest } from "../schemas/chat.js";
+import {
+  IMAGE_MIME_TYPES,
+  MAX_IMAGE_BYTES,
+  type ChatRequest,
+} from "../schemas/chat.js";
 
 type QuotedImage = NonNullable<ChatRequest["quotedImage"]>;
 
 const REPLY_URL = "https://api.line.me/v2/bot/message/reply";
 const CONTENT_URL = "https://api-data.line.me/v2/bot/message";
 const TIMEOUT_MS = 10_000;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const IMAGE_MIME_TYPES: readonly string[] = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "image/heif",
-] satisfies QuotedImage["mimeType"][];
+// これを超えると LINE が返信ごと拒否する
+const MAX_REPLY_LENGTH = 5000;
+
+function isImageMimeType(value: string): value is QuotedImage["mimeType"] {
+  return (IMAGE_MIME_TYPES as readonly string[]).includes(value);
+}
 
 export class LineClientError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -56,7 +58,7 @@ export function createLineClient(accessToken: string): LineClient {
         headers: { authorization, "content-type": "application/json" },
         body: JSON.stringify({
           replyToken,
-          messages: [{ type: "text", text }],
+          messages: [{ type: "text", text: text.slice(0, MAX_REPLY_LENGTH) }],
         }),
       });
       if (!res.ok) {
@@ -82,7 +84,7 @@ export function createLineClient(accessToken: string): LineClient {
         .toLowerCase();
       const tooLarge =
         Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES;
-      if (!res.ok || !IMAGE_MIME_TYPES.includes(mimeType) || tooLarge) {
+      if (!res.ok || !isImageMimeType(mimeType) || tooLarge) {
         await res.body?.cancel();
         return null;
       }
@@ -94,7 +96,7 @@ export function createLineClient(accessToken: string): LineClient {
       }
       if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
       return {
-        mimeType: mimeType as QuotedImage["mimeType"],
+        mimeType,
         data: bytes.toString("base64"),
       };
     },

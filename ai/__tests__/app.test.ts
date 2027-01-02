@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadEnv } from "../src/config/env.js";
@@ -56,6 +57,29 @@ describe("createApp", () => {
 
     expect(res.status).toBe(401);
   });
+
+  it("accepts a signed LINE webhook without the token", async () => {
+    const body = '{"events":[]}';
+    const signature = createHmac("sha256", "channel-secret")
+      .update(body)
+      .digest("base64");
+    const res = await app.request("/line/webhook", {
+      method: "POST",
+      headers: { "x-line-signature": signature },
+      body,
+    });
+
+    expect(res.status).toBe(200);
+  });
+
+  it.each(["abc\ndef", "abc def"])(
+    "refuses to start with an access token that cannot be a header (%j)",
+    (token) => {
+      vi.stubEnv("LINE_CHANNEL_ACCESS_TOKEN", token);
+      expect(() => loadEnv()).toThrow("LINE_CHANNEL_ACCESS_TOKEN");
+      vi.stubEnv("LINE_CHANNEL_ACCESS_TOKEN", "access-token");
+    },
+  );
 
   it("serves /health without the token", async () => {
     expect((await app.request("/health")).status).toBe(200);

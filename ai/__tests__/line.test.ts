@@ -146,7 +146,6 @@ describe("/line/webhook", () => {
   it("接続確認 (events が空) と、扱わないイベントは預けない", async () => {
     const t = setup();
     const ignored = [
-      textEvent("x", { type: "sticker" }),
       textEvent("あか、やあ", {}, { mode: "standby", replyToken: undefined }),
       { type: "unfollow" },
     ];
@@ -231,9 +230,11 @@ describe("/line/events", () => {
     const join = { ...textEvent(""), type: "join", message: undefined };
     await t.send(join);
     await t.send(textEvent("こんにちは"));
+    await t.send(textEvent("あか、こんにちは"));
     await t.send(textEvent("あか、自己紹介して"));
     expect(t.lineReply.mock.calls.map((c: unknown[]) => c[1])).toEqual([
       GREETING_MESSAGE,
+      HELLO_MESSAGE,
       HELLO_MESSAGE,
       GREETING_MESSAGE,
     ]);
@@ -278,14 +279,33 @@ describe("/line/events", () => {
     await expect(input.loadQuotedImage?.("99")).resolves.toBeNull();
   });
 
-  it("1 回の Webhook に入ったイベントをすべて扱う", async () => {
+  it("スタンプなどには、個チャでだけランダムなセリフを返す", async () => {
+    const t = setup();
+    const sticker = { message: { type: "sticker", id: "100" } };
+    await t.send(textEvent("", {}, sticker));
+    expect(t.lineReply).not.toHaveBeenCalled();
+
+    await t.send(
+      textEvent("", {}, { ...sticker, source: { type: "user", userId: "U1" } }),
+    );
+    expect(RANDOM_MESSAGES).toContain(
+      (t.lineReply.mock.calls[0] as unknown[])[1],
+    );
+    expect(t.chatReply).not.toHaveBeenCalled();
+  });
+
+  it("1 回の Webhook に入ったイベントを、前の会話を保存してから順に扱う", async () => {
     const t = setup();
     await t.send(
       textEvent("あか、1"),
       { type: "unknown" },
       textEvent("あか、2"),
     );
-    expect(t.lineReply).toHaveBeenCalledTimes(2);
+    expect(t.order).toEqual(["reply", "commit", "reply", "commit"]);
+    expect(t.chatReply.mock.calls.map(([input]) => input.prompt)).toEqual([
+      "1",
+      "2",
+    ]);
   });
 });
 
@@ -309,6 +329,13 @@ describe("createLineClient", () => {
       replyToken: "rt",
       messages: [{ type: "text", text: "やあ" }],
     });
+  });
+
+  it("LINE の上限の 5000 文字に切り詰めて送る", async () => {
+    const fetchMock = stubFetch(Response.json({}));
+    await createLineClient("tok").reply("rt", "あ".repeat(5001));
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string);
+    expect(body.messages[0].text).toHaveLength(5000);
   });
 
   it("返信が 4xx なら失敗にする", async () => {
@@ -376,6 +403,18 @@ describe("createLineQueue", () => {
       },
     });
   });
+
+  it("GCP のトークンが取れないときも、1.5 秒で諦める", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const stuck = createLineQueue({
+      projectId: "p",
+      serviceUrl: "https://ai.example.com",
+      getAccessToken: () => new Promise(() => undefined),
+    });
+    await expect(
+      stuck.enqueue("01H", Buffer.from("{}"), "sig"),
+    ).rejects.toThrow(LineQueueError);
+  }, 3_000);
 
   it("預け済み (409) は成功、それ以外の失敗は LineQueueError", async () => {
     const fetchMock = vi

@@ -1,8 +1,18 @@
 import { z } from "zod";
 import { lineMessageIdSchema, sessionKeySchema } from "./messages.js";
 
-// 5 MB の画像を base64 にした長さ (#76)。openapi の quotedImage.data.maxLength と揃える
-const MAX_IMAGE_BASE64_LENGTH = 4 * Math.ceil((5 * 1024 * 1024) / 3);
+// 返信先の画像として受け付ける大きさと形式 (#76)
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+] as const;
+
+// base64 にした長さ。openapi の quotedImage.data.maxLength と揃える
+const MAX_IMAGE_BASE64_LENGTH = 4 * Math.ceil(MAX_IMAGE_BYTES / 3);
 
 // マスクの正規表現は長さの 2 乗で遅くなる。openapi の prompt.maxLength と揃える
 const MAX_PROMPT_LENGTH = 10000;
@@ -15,13 +25,7 @@ export const chatRequestSchema = z
     quotedMessageId: lineMessageIdSchema.optional(),
     quotedImage: z
       .object({
-        mimeType: z.enum([
-          "image/jpeg",
-          "image/png",
-          "image/webp",
-          "image/heic",
-          "image/heif",
-        ]),
+        mimeType: z.enum(IMAGE_MIME_TYPES),
         data: z.base64().min(1).max(MAX_IMAGE_BASE64_LENGTH),
       })
       .optional(),

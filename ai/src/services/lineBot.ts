@@ -16,7 +16,7 @@ import {
 } from "../config/line.js";
 import type { Logger } from "../lib/logger.js";
 import { pickRandom } from "../lib/pickRandom.js";
-import type { LineEvent, LineTextEvent } from "../schemas/line.js";
+import type { LineEvent, LineMessageEvent } from "../schemas/line.js";
 import type { ChatService } from "./chat.js";
 import type { LineClient } from "./lineClient.js";
 import type { MessageSender, MessageStore } from "./messageStore.js";
@@ -42,7 +42,9 @@ interface Reply {
 }
 
 /** 自分宛なら呼びかけを除いた発話を、自分宛でなければ null を返す。 */
-function addressedText({ source, message }: LineTextEvent): string | null {
+function addressedText({ source, message }: LineMessageEvent): string | null {
+  // スタンプや画像は、個チャなら本文が空の発話とみなす
+  if (message.type !== "text") return source.type === "user" ? "" : null;
   if (source.type === "user") return message.text;
   const phrase = MENTION_PHRASES.find((p) => message.text.startsWith(p));
   if (phrase) return message.text.slice(phrase.length).trim();
@@ -82,12 +84,13 @@ export function createLineBot({
     if (event.type === "join") return { text: GREETING_MESSAGE };
 
     const { message, source } = event;
-    // 挨拶だけは、メンションが無くても返す
-    if (message.text === "こんにちは") return { text: HELLO_MESSAGE };
-
     const prompt = addressedText(event);
+    // 挨拶だけは、メンションが無くても返す
+    const text = prompt ?? (message.type === "text" ? message.text : "");
+    if (text === "こんにちは") return { text: HELLO_MESSAGE };
     if (prompt === null) return null;
     if (prompt.includes("自己紹介")) return { text: GREETING_MESSAGE };
+    if (message.type !== "text") return { text: pickRandom(RANDOM_MESSAGES) };
 
     try {
       const result = await chatService.reply({
@@ -156,7 +159,7 @@ export function createLineBot({
     async handle(event) {
       await Promise.all([
         respond(event),
-        event.type === "message"
+        event.type === "message" && event.message.type === "text"
           ? saveMessage(
               event.source.sessionKey,
               event.message.id,

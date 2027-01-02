@@ -46,12 +46,20 @@ export function createLineQueue({
 
   return {
     async enqueue(id, body, signature) {
+      const signal = AbortSignal.timeout(TIMEOUT_MS);
       let res: Response;
       try {
+        // トークンの取得は signal で止められないので、期限と競わせる
+        const token = await Promise.race([
+          getToken(),
+          new Promise<never>((_, reject) => {
+            signal.addEventListener("abort", () => reject(signal.reason));
+          }),
+        ]);
         res = await fetch(`${TASKS_API}/${queue}/tasks`, {
           method: "POST",
           headers: {
-            authorization: `Bearer ${await getToken()}`,
+            authorization: `Bearer ${token}`,
             "content-type": "application/json",
           },
           body: JSON.stringify({
@@ -68,7 +76,7 @@ export function createLineQueue({
               },
             },
           }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal,
         });
       } catch (cause) {
         throw new LineQueueError("Cloud Tasks request failed", { cause });

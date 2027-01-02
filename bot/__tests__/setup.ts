@@ -1,4 +1,5 @@
 import { vi, beforeEach } from "vitest";
+import { clearConfigCache } from "../src/config.js";
 
 const TEST_BOT_ID = "test-bot-id";
 const TEST_TOKEN = "test-token";
@@ -27,9 +28,16 @@ export function resetProperties(): void {
   propertyStore.AI_AUTH_TOKEN = TEST_AI_AUTH_TOKEN;
 }
 
+/** 実物と同じく、値の無いキーは含めない。 */
+export const getProperties = vi.fn(() =>
+  Object.fromEntries(
+    Object.entries(propertyStore).filter(([, value]) => value !== null),
+  ),
+);
+
 vi.stubGlobal("PropertiesService", {
   getScriptProperties: () => ({
-    getProperty: (key: string) => propertyStore[key] ?? null,
+    getProperties,
     setProperty: (key: string, value: string) => {
       propertyStore[key] = value;
     },
@@ -51,6 +59,9 @@ vi.stubGlobal("Utilities", {
 
 beforeEach(() => {
   resetProperties();
+  // GAS は実行ごとにモジュールを読み込み直すので、テストごとに読み直させる
+  clearConfigCache();
+  getProperties.mockClear();
 });
 
 export const TestConstants = {

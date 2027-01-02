@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Timestamp } from "@google-cloud/firestore";
 
 // ------------------------------------------------------------------
@@ -54,6 +54,7 @@ import {
   GenaiSafetyBlockedError,
   GenaiServiceError,
   type GenaiGenerateInput,
+  type GenaiImage,
 } from "../src/services/genai.js";
 import { akaSystemInstruction } from "../src/prompts/aka.js";
 import type { ConversationMessage } from "../src/services/session.js";
@@ -423,6 +424,74 @@ describe("GenaiService.generate", () => {
     ).rejects.toBeInstanceOf(GenaiServiceError);
 
     expect(create.mock.calls.map(([arg]) => arg.model)).toEqual(["model-b"]);
+  });
+
+  describe("返事が来ないモデルの打ち切り", () => {
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
+      });
+      const { create } = await getMocks();
+      // slow- で始まるモデルは返事をせず、実物の SDK と同じく code: 20 の DOMException で失敗する
+      create.mockImplementation((({
+        model,
+        config,
+      }: {
+        model: string;
+        config: { abortSignal?: AbortSignal };
+      }) => ({
+        sendMessage: () =>
+          model.startsWith("slow-")
+            ? new Promise((_, reject) => {
+                config.abortSignal?.addEventListener("abort", () =>
+                  reject(new DOMException("aborted", "AbortError")),
+                );
+              })
+            : Promise.resolve({
+                candidates: [{ finishReason: "STOP" }],
+                text: "次のモデルの返事",
+              }),
+      })) as never);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    });
+
+    /** 打ち切りまで待たされた時間 (ms) と結果を返す。 */
+    async function run(models: string[], image?: GenaiImage) {
+      const limitStore = makeLimitStore();
+      const startedAt = Date.now();
+      const result = makeService(models, undefined, limitStore)
+        .generate(makeInput({ image }))
+        .then(
+          (reply) => ({ reply, waited: Date.now() - startedAt }),
+          (error: unknown) => ({ error, waited: Date.now() - startedAt }),
+        );
+      await vi.advanceTimersByTimeAsync(60_000);
+      return { ...(await result), limitStore };
+    }
+
+    it("8 秒で次のモデルに進み、上限に達したとは覚えない", async () => {
+      const { limitStore, ...result } = await run(["slow-1", "next"]);
+      expect(result).toEqual({ reply: "次のモデルの返事", waited: 8_000 });
+      expect(limitStore.save).not.toHaveBeenCalled();
+    });
+
+    it("進む先の無い最後の試行は 20 秒待つ", async () => {
+      expect((await run(["slow-1"])).waited).toBe(20_000);
+      // 2 回失敗すると諦めるので、後ろにモデルが残っていても 2 回目が最後
+      expect((await run(["slow-1", "slow-2", "next"])).waited).toBe(28_000);
+    });
+
+    it("画像つきは 20 秒待つ", async () => {
+      const image: GenaiImage = { mimeType: "image/png", data: "AAAA" };
+      expect((await run(["slow-1", "next"], image)).waited).toBe(20_000);
+    });
   });
 
   it("429 のモデルを覚えて次のモデルで応答する。503 は覚えない", async () => {

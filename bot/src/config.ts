@@ -7,8 +7,18 @@ const KEY_AI_BASE_URL = "AI_BASE_URL";
 const KEY_GEMINI_API_KEY = "GEMINI_API_KEY";
 const KEY_AI_AUTH_TOKEN = "AI_AUTH_TOKEN";
 
-function getProperty(key: string): string | null {
-  return PropertiesService.getScriptProperties().getProperty(key);
+// 1 件ずつ読むとそのたびに GAS の外へ問い合わせて返事が遅れるので、まとめて 1 回だけ読む。
+// GAS は実行ごとにモジュールを読み込み直すので、値を変えれば次の実行から効く。
+let properties: Record<string, string> | undefined;
+
+/** テスト用。実行の切り替わりを再現する。 */
+export function clearConfigCache(): void {
+  properties = undefined;
+}
+
+function getProperty(key: string): string | undefined {
+  properties ??= PropertiesService.getScriptProperties().getProperties();
+  return properties[key];
 }
 
 function getRequired(key: string): string {

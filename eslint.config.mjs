@@ -19,6 +19,10 @@ const commonGlobals = {
   Response: "readonly",
   URL: "readonly",
   URLSearchParams: "readonly",
+  AbortController: "readonly",
+  AbortSignal: "readonly",
+  DOMException: "readonly",
+  setTimeout: "readonly",
 };
 
 const gasGlobals = {

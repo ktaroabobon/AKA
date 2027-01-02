@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import "./setup.js";
 import { TestConstants } from "./setup.js";
-import { chatWithAi, chatWithAiResult } from "../src/aiClient.js";
+import { chatWithAi, chatWithAiResult, keepAiAwake } from "../src/aiClient.js";
 
 const fetchMock = vi.fn();
 
@@ -193,5 +193,25 @@ describe("chatWithAiResult: quoted message lookup and image (#76)", () => {
     expect(chatWithAiResult("hi", "group:C1", "").ok).toBe(true);
     expect(urls()).toEqual([CHAT_URL]);
     expect(chatBody()).not.toHaveProperty("quotedMessageId");
+  });
+});
+
+describe("keepAiAwake", () => {
+  it("GETs <AI_BASE_URL>/health without the token", () => {
+    fetchMock.mockReturnValue(fakeResponse(200, { status: "ok" }));
+
+    keepAiAwake();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${TestConstants.AI_BASE_URL}/health`);
+    expect(options).toEqual({ muteHttpExceptions: true });
+  });
+
+  it("does not throw when fetch fails", () => {
+    fetchMock.mockImplementation(() => {
+      throw new Error("network");
+    });
+    expect(() => keepAiAwake()).not.toThrow();
   });
 });

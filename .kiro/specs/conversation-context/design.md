@@ -225,7 +225,7 @@ sequenceDiagram
     Gen-->>Route: replyText
     Route->>Mod: mask(replyText)
     Mod-->>Route: maskedReply
-    Route->>Sess: append(sessionKey, maskedPrompt, maskedReply, now)
+    Route->>Sess: append(sessionKey, history, maskedPrompt, maskedReply, now)
     Sess->>FS: set conversation/{sessionKey} (messages + expiresAt)
     Route-->>AiC: {reply: maskedReply}
     AiC-->>Bot: reply
@@ -519,7 +519,7 @@ export function mask(text: string): MaskResult;
 - ドキュメント形: `conversation/{sessionKey}` = `{ messages: Message[], lastTurnAt: Timestamp, expiresAt: Timestamp }`
 - `Message` = `{ role: 'user' | 'model', text: string, ts: Timestamp }`
 - `getRecent(sessionKey, now)`: ドキュメント取得 → 「直近 20 ターン AND 最終発話から 2h 以内」でフィルタ
-- `append(sessionKey, userText, modelText, now)`: 1 トランザクションで 2 メッセージ追加、20 ターン超は古い順に破棄、`lastTurnAt = now`、`expiresAt = now + 24h`
+- `append(sessionKey, history, userText, modelText, now)`: `getRecent` で読んだ `history` に 2 メッセージ追加 (返信を待たせないよう読み直さない)、20 ターン超は古い順に破棄、`lastTurnAt = now`、`expiresAt = now + 24h`
 - Firestore I/O 失敗は `SessionStoreError` で包んで投げる
 
 **Dependencies**
@@ -547,6 +547,7 @@ export interface SessionService {
   getRecent(sessionKey: string, now: Date): Promise<ConversationMessage[]>;
   append(
     sessionKey: string,
+    history: readonly ConversationMessage[],
     userText: string,
     modelText: string,
     now: Date,

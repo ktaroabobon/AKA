@@ -26,6 +26,19 @@ function aiHeaders(): Record<string, string> {
 }
 
 /**
+ * ai (Cloud Run) を起こしたままにする。GAS の時間主導型トリガーから 5 分おきに呼ぶ。
+ * 使われないインスタンスは最大 15 分で止まり、次の返事が起動待ちで約 3 秒遅れるため。
+ * 失敗しても次の回で起こせるので、例外は投げない (投げると GAS が失敗の通知メールを送る)。
+ */
+export function keepAiAwake(): void {
+  try {
+    UrlFetchApp.fetch(aiUrl("/health"), { muteHttpExceptions: true });
+  } catch (err) {
+    console.warn("aiClient: GET /health failed", err);
+  }
+}
+
+/**
  * AKA-AI の /messages にメッセージを保存する (#75)。
  * LINE は返信先の本文を後から返さないので、受け取った / 送った時点で保存しておく。
  * 保存に失敗しても応答は止めないため、例外は投げずにログだけ残す。

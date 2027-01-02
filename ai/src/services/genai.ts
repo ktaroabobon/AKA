@@ -7,7 +7,7 @@
  *   DANGEROUS_CONTENT) を `BLOCK_MEDIUM_AND_ABOVE` で固定し、HARASSMENT だけ
  *   `BLOCK_ONLY_HIGH` にする (Req 4.2)
  * - `config/models.ts` の一覧を優先順に使う。上限に達したと分かっているモデルは
- *   試さずに飛ばし (`services/modelLimits.ts`)、429/404/5xx/ネットワーク系の失敗と、8 秒返事が無いときだけ
+ *   試さずに飛ばし (`services/modelLimits.ts`)、429/404/5xx/ネットワーク系の失敗と、待っても返事が無いときだけ
  *   次のモデルへ進む。
  * - SAFETY ブロック (`finishReason === SAFETY`)・空 candidates・空 text は
  *   `GenaiSafetyBlockedError` を投げる。route 層が捕捉して履歴に保存せず、
@@ -175,6 +175,12 @@ const MAX_TRANSIENT_FAILURES = 2;
  */
 const ATTEMPT_TIMEOUT_MS = 8_000;
 
+/**
+ * 進む先の無い最後の試行と、時間のかかる画像つきで待つ上限。2 回続いても、
+ * 1 分ほどで切れる LINE の reply token と GAS の通信の上限に収まる長さにする。
+ */
+const LONG_ATTEMPT_TIMEOUT_MS = 20_000;
+
 function isRetryableUpstreamFailure(statusCode: number | undefined): boolean {
   if (statusCode === undefined) return true;
   return [404, 429, 500, 502, 503, 504].includes(statusCode);
@@ -186,6 +192,7 @@ async function generateWithModel(input: {
   history: ConversationMessage[];
   userText: string;
   image?: GenaiImage;
+  timeoutMs: number;
   attempt: number;
   fallbackUsed: boolean;
   logger?: Logger;
@@ -195,7 +202,7 @@ async function generateWithModel(input: {
     config: {
       systemInstruction: akaSystemInstruction,
       safetySettings: SAFETY_SETTINGS,
-      abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      abortSignal: AbortSignal.timeout(input.timeoutMs),
     },
     history: input.history.map(toContent),
   });
@@ -294,6 +301,9 @@ export function createGenaiService(
 
       try {
         for (const [index, model] of candidates.entries()) {
+          const isLastAttempt =
+            index === candidates.length - 1 ||
+            transientFailures === MAX_TRANSIENT_FAILURES - 1;
           try {
             return await generateWithModel({
               ai,
@@ -301,6 +311,10 @@ export function createGenaiService(
               history,
               userText,
               image,
+              timeoutMs:
+                isLastAttempt || image
+                  ? LONG_ATTEMPT_TIMEOUT_MS
+                  : ATTEMPT_TIMEOUT_MS,
               attempt: index + 1,
               fallbackUsed: model !== models[0],
               logger,
@@ -319,9 +333,8 @@ export function createGenaiService(
             if (until) saves.push(modelLimitStore.save(model, until));
             else transientFailures += 1;
 
-            const isLastAttempt = index === candidates.length - 1;
             if (
-              isLastAttempt ||
+              index === candidates.length - 1 ||
               transientFailures >= MAX_TRANSIENT_FAILURES ||
               !isRetryableUpstreamFailure(statusCode)
             ) {

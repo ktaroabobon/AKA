@@ -139,7 +139,8 @@ export function doPost(
       const response = postReply(buildReplyPayload(event.replyToken, reply));
       sentMessageId = parseSentMessageId(response);
       result = response.getResponseCode();
-      // どこで時間がかかっているかを GAS の実行ログで見られるようにする (webhook は発言から GAS が動くまで)
+      // どこで時間がかかっているかを GAS の実行ログで見られるようにする。
+      // webhook は発言から GAS が動くまで、generate は ai の呼び出し (返信つきなら返信先の確認と画像の取得も) の時間
       console.log(
         `doPost: replied (webhook=${startedAt - event.timestamp}ms generate=${generatedAt - startedAt}ms send=${Date.now() - generatedAt}ms)`,
       );

@@ -8,6 +8,7 @@ import {
   GenaiServiceError,
   type GenaiService,
 } from "../services/genai.js";
+import type { ModelLimitStore } from "../services/modelLimits.js";
 import { SessionStoreError, type SessionService } from "../services/session.js";
 import {
   MessageStoreError,
@@ -24,6 +25,7 @@ export interface ChatRouteDeps {
   sessionService: SessionService;
   messageStore: MessageStore;
   genaiService: GenaiService;
+  modelLimitStore: ModelLimitStore;
   logger: Logger;
 }
 
@@ -68,6 +70,7 @@ export function createChatRoute({
   sessionService,
   messageStore,
   genaiService,
+  modelLimitStore,
   logger,
 }: ChatRouteDeps) {
   const app = new Hono();
@@ -129,8 +132,9 @@ export function createChatRoute({
       };
 
       try {
-        // Step 2: 履歴取得 (Req 3.1, 3.2) と返信先の読み取りは互いに依存しないので並行に
-        const [history, quoted] = await Promise.all([
+        // Step 2: 履歴取得 (Req 3.1, 3.2)・返信先・上限に達したモデルの読み取りは
+        // 互いに依存しないので並行に
+        const [history, quoted, modelLimits] = await Promise.all([
           sessionService.getRecent(sessionKey, now),
           // 画像があれば、返信先のテキストが読めなくても話すことはある
           findQuoted(
@@ -139,6 +143,7 @@ export function createChatRoute({
             now,
             hasPrompt || quotedImage !== undefined,
           ),
+          modelLimitStore.getActive(now),
         ]);
         const historyTurns = history.length;
         // 本文が空で返信先も無いなら、従来どおり話すことが無い
@@ -165,6 +170,7 @@ export function createChatRoute({
               : userText,
             encryptedApiKey: encrypted_api_key,
             image: quotedImage,
+            modelLimits,
           });
         } catch (err) {
           const geminiDurationMs = Date.now() - startedAt;

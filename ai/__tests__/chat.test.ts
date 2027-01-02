@@ -69,6 +69,10 @@ function makeApp(deps: Partial<ChatRouteDeps> = {}) {
   const sessionService = deps.sessionService ?? makeSession();
   const messageStore = deps.messageStore ?? makeMessageStore();
   const genaiService = deps.genaiService ?? makeGenai();
+  const modelLimitStore = deps.modelLimitStore ?? {
+    getActive: vi.fn(async () => new Map<string, Date>()),
+    save: vi.fn(async () => undefined),
+  };
   const logger = deps.logger ?? silentLogger();
   return {
     app: createChatRoute({
@@ -76,6 +80,7 @@ function makeApp(deps: Partial<ChatRouteDeps> = {}) {
       sessionService,
       messageStore,
       genaiService,
+      modelLimitStore,
       logger,
     }),
     moderation,
@@ -133,6 +138,7 @@ describe("POST /chat/genai", () => {
       history: [],
       userText: "[masked]こんにちは",
       encryptedApiKey: "enc-key",
+      modelLimits: new Map(),
     });
 
     // append は masked 入出力と now (Date) で呼ばれる
@@ -509,6 +515,7 @@ describe("POST /chat/genai", () => {
         history: [],
         userText: `（返信先は画像。添付の画像を見て答える）\n\n${userText}`,
         encryptedApiKey: "enc-key",
+        modelLimits: new Map(),
         image: IMAGE,
       });
       const appendCall = (sessionService.append as ReturnType<typeof vi.fn>)

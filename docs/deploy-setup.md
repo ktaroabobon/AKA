@@ -437,3 +437,14 @@ https://aka-ai-api-service-225636122497.asia-northeast1.run.app/line/webhook
 新しい値を `gcloud secrets versions add <名前> --data-file=-` で足し、`Deploy AKA` を回す
 (起動時に読むため)。動くのを確かめたら、古い版は `gcloud secrets versions destroy` で消す
 (無効にしただけでは料金の数に入る)。
+
+### 返事の速さを見る
+
+Actions の **Show LINE latency** を実行すると、返事ごとの所要時間が出る。
+最初に 1 回だけ、デプロイ SA にログを読む権限を付ける。
+
+```bash
+gcloud projects add-iam-policy-binding aka-ai-api \
+  --member="serviceAccount:github-actions-deployer@aka-ai-api.iam.gserviceaccount.com" \
+  --role="roles/logging.viewer" --condition=None
+```
